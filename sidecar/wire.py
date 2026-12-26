@@ -39,6 +39,7 @@ __all__ = [
     "Job",
     "JobError",
     "JobFailureCode",
+    "KeptBackup",
     "LabelSource",
     "PullEvents",
     "PullStatusName",
@@ -326,3 +327,11 @@ def image(description: str) -> dict[int | str, dict[str, Any]]:
             "content": {t: {"schema": {"type": "string", "format": "binary"}} for t in IMAGE_TYPES},
         }
     }
+
+
+class KeptBackup(WireModel):
+    """The Backup that keeps the Workbench a Restore, a reset to Live or
+    a Load replaced."""
+
+    filename: str
+    created_at: int

@@ -4528,6 +4528,8 @@ body {
 .gallery-tabs__tab--over { box-shadow: inset 0 0 0 2px var(--accent, #6aa3ff); }
 .gallery-tabs__count { color: var(--text-dim); }
 .gallery-tabs__hint { flex: 1; font-size: 11px; color: var(--text-dim); }
+.gallery-tabs__hint--row { flex-basis: 100%; }
+.gallery-tabs__tab--none { border-style: dashed; }
 .gallery-tabs__form input {
   min-width: 0;
   padding: 3px 8px;

@@ -7,6 +7,7 @@ import { useStore } from '../../../state'
 import { emptyWorkingSlot, type WorkingPayload } from '../../../state/flist'
 import { readGallery } from '../../../state/gallery'
 import { installFakeApi, json, type FakeApi } from '../../../test/fakeApi'
+import { DRAG_MIME_GALLERY_REORDER } from '../constants'
 import { ImagesTab } from '../ImagesTab'
 
 const CID = '42'
@@ -58,15 +59,45 @@ afterEach(() => {
   fake.restore()
 })
 
-it('the first tab takes every image, and undo takes the tab back', () => {
+it('a new tab is empty; its images are dragged or moved there', () => {
   show({ galleries: [], images: [image('0', null), image('1', null)] })
   fireEvent.click(screen.getByTestId('gallery-tabs-add'))
   nameTab('Portraits', 'Add')
   const id = gallery().tabs![0].gallery_id
-  expect(layout()).toEqual([`0:${id}`, `1:${id}`])
+  expect(layout()).toEqual(['0:null', '1:null'])
+  // The images stay in view, to be dragged over.
+  expect(screen.getAllByPlaceholderText('(no description)')).toHaveLength(2)
+  expect(screen.getByRole('tab', { name: 'Not in a tab 2' }).getAttribute('aria-selected')).toBe('true')
   expect(useStore.getState().flistWorking[CID].overlay).toEqual(['images', 'galleries'])
-  useStore.getState().flistUndo(CID)
+
+  const drag = {
+    types: [DRAG_MIME_GALLERY_REORDER],
+    getData: (type: string) => (type === DRAG_MIME_GALLERY_REORDER ? '1' : '')
+  }
+  fireEvent.drop(screen.getByRole('tab', { name: 'Portraits 0' }), { dataTransfer: drag })
+  expect(layout()).toEqual([`1:${id}`, '0:null'])
+  expect(screen.getByTestId('gallery-tabs-loose').textContent).toMatch(/^1 image is in no tab/)
+
+  fireEvent.click(screen.getByLabelText('Select 0'))
+  fireEvent.change(screen.getByLabelText('Move the selected images to a Gallery tab'), {
+    target: { value: id }
+  })
+  expect(layout()).toEqual([`1:${id}`, `0:${id}`])
+  expect(screen.queryByRole('tab', { name: /Not in a tab/ })).toBeNull()
+  expect(screen.queryByTestId('gallery-tabs-loose')).toBeNull()
+
+  for (let i = 0; i < 3; i++) useStore.getState().flistUndo(CID)
   expect(gallery().tabs).toEqual([])
+})
+
+it('selects every shown image at once', () => {
+  show(TWO_TABS)
+  fireEvent.click(screen.getByLabelText('Select 1'))
+  fireEvent.click(screen.getByRole('button', { name: 'Select all 2' }))
+  fireEvent.change(screen.getByLabelText('Move the selected images to a Gallery tab'), {
+    target: { value: 'b' }
+  })
+  expect(layout()).toEqual(['2:b', '0:b', '1:b'])
 })
 
 it('shows one tab at a time and adds from the Pool to that one', () => {

@@ -43,19 +43,21 @@ export function galleryTabs(payload: unknown): GalleryTab[] | null {
   return out.sort((a, b) => a.order - b.order).map((o) => o.tab)
 }
 
-/** Rows given in their wanted order, as a payload stores them: each in a
- *  tab that exists (the first when it names none), tab by tab, positions
- *  0..n-1 through all of them. With unknown tabs no row names one. */
+/** Rows given in their wanted order, as a payload stores them: tab by
+ *  tab, those in no tab (or one that is gone) last with a null id,
+ *  positions 0..n-1 through all of them. With unknown tabs no row names
+ *  one. */
 export function arrangeGallery(rows: GalleryRow[], tabs: GalleryTab[] | null): GalleryRow[] {
   const rank = new Map((tabs ?? []).map((t, i) => [t.gallery_id, i]))
   const placed = rows.map((row): GalleryRow => {
     const { gallery_id: tabId, ...rest } = row
     if (tabs === null) return rest
     if (tabs.length === 0) return { ...rest, gallery_id: null }
-    return { ...rest, gallery_id: tabId && rank.has(tabId) ? tabId : tabs[0].gallery_id }
+    return { ...rest, gallery_id: tabId && rank.has(tabId) ? tabId : null }
   })
   if (rank.size > 0) {
-    placed.sort((a, b) => rank.get(a.gallery_id as string)! - rank.get(b.gallery_id as string)!)
+    const place = (row: GalleryRow): number => rank.get(row.gallery_id ?? '') ?? rank.size
+    placed.sort((a, b) => place(a) - place(b))
   }
   return placed.map((row, i) => ({ ...row, sort_order: i }))
 }
@@ -101,7 +103,8 @@ export function isTabName(name: string): boolean {
   return length >= 1 && length <= MAX_GALLERY_TAB_NAME
 }
 
-/** A new tab after the others. The first one takes every image. */
+/** A new, empty tab after the others: images are only ever moved into a
+ *  tab on purpose. */
 export function addTab(gallery: Gallery, name: string): Gallery {
   const tabs = gallery.tabs ?? []
   if (!isTabName(name) || tabs.length >= MAX_GALLERY_TABS) return gallery
@@ -143,9 +146,10 @@ export function deleteTab(gallery: Gallery, tabId: string, moveTo: string | null
   return { tabs: left, rows: arrangeGallery(rows, left) }
 }
 
-/** Move images to the end of a tab, in the order given. */
-export function moveToTab(gallery: Gallery, imageIds: string[], tabId: string): Gallery {
-  if (!gallery.tabs?.some((t) => t.gallery_id === tabId)) return gallery
+/** Move images to the end of a tab, in the order given; null takes them
+ *  out of their tabs. */
+export function moveToTab(gallery: Gallery, imageIds: string[], tabId: string | null): Gallery {
+  if (tabId !== null && !gallery.tabs?.some((t) => t.gallery_id === tabId)) return gallery
   const moved = imageIds
     .map((id) => gallery.rows.find((r) => r.image_id === id))
     .filter((r): r is GalleryRow => !!r)
@@ -181,7 +185,7 @@ export function matchTabs(a: GalleryTab[], b: GalleryTab[]): Map<string, string>
 }
 
 /** The gallery with Live's tabs: every image that is on Live back in its
- *  tab there, the others where their tab went, or in the first. Which
+ *  tab there, the others where their tab went, or in none. Which
  *  images there are, and their captions, stay. */
 export function takeTabs(gallery: Gallery, live: Gallery): Gallery {
   if (!live.tabs) return gallery

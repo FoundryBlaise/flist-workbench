@@ -64,11 +64,17 @@ describe('reading and seeding', () => {
 describe('edits', () => {
   const g = readGallery(LIVE)
 
-  it('gives the first tab every image, and later ones none', () => {
+  it('makes every new tab empty, and moves images only when told to', () => {
     const one = addTab(readGallery(LIVE_NONE), ' All ')
     expect(one.tabs?.map((t) => t.name)).toEqual(['All'])
-    expect(new Set(one.rows.map((r) => r.gallery_id))).toEqual(new Set([one.tabs![0].gallery_id]))
+    expect(layout(one)).toEqual(['1:null', '2:null', '3:null'])
     expect(layout(addTab(one, 'Two'))).toEqual(layout(one))
+    const id = one.tabs![0].gallery_id
+    const sorted = moveToTab(one, ['3'], id)
+    expect(layout(sorted)).toEqual([`3:${id}`, '1:null', '2:null'])
+    // The rows as stored read back the same.
+    expect(layout(readGallery(withGallery({}, sorted)))).toEqual(layout(sorted))
+    expect(layout(moveToTab(sorted, ['3'], null))).toEqual(['1:null', '2:null', '3:null'])
   })
 
   it('refuses names and counts F-list refuses', () => {
@@ -99,7 +105,7 @@ describe('edits', () => {
   it('takes the tabs of Live, keeping images Live does not have', () => {
     const mine = addTab(readGallery(LIVE_NONE), 'Mine')
     const extra = { ...mine, rows: [...mine.rows, { ...mine.rows[0], image_id: 'local-a' }] }
-    expect(layout(takeTabs(extra, g))).toEqual(['2:11', '3:11', 'local-a:11', '1:12'])
+    expect(layout(takeTabs(extra, g))).toEqual(['2:11', '3:11', '1:12', 'local-a:null'])
   })
 })
 
@@ -140,12 +146,21 @@ describe('merge', () => {
     expect(fieldValue(theirs, 'image_tab.2')).toBe('Third')
   })
 
-  it('puts an image whose tab the other side deleted into the first', () => {
+  it('leaves an image whose tab the other side deleted in none', () => {
     const mine = edited(base, (g) => moveToTab(g, ['2'], '12'))
     const theirs = edited(base, (g) => deleteTab(g, '12', '11'))
     const merged = readGallery(mergeWorkbench(base, mine, theirs).payload)
-    expect(new Set(merged.rows.map((r) => r.gallery_id))).toEqual(new Set(['11']))
-    expect(merged.rows).toHaveLength(3)
+    expect(layout(merged)).toEqual(['3:11', '1:11', '2:null'])
+  })
+
+  it('takes an image out of its tab when one side did', () => {
+    const mine = edited(base, (g) => moveToTab(g, ['2'], null))
+    const theirs = edited(base, (g) => renameTab(g, '12', 'Drafts'))
+    expect(layout(readGallery(mergeWorkbench(base, mine, theirs).payload))).toEqual([
+      '3:11',
+      '1:12',
+      '2:null'
+    ])
   })
 })
 
@@ -161,6 +176,8 @@ describe('diff against Live', () => {
     expect(changed((g) => renameTab(g, '11', 'Faces'))).toEqual(['modified galleries.11'])
     expect(changed((g) => shiftTab(g, '11', 1))).toEqual(['modified galleries#order'])
     expect(changed((g) => moveToTab(g, ['2'], '12'))).toEqual(['modified images.2'])
+    expect(changed((g) => moveToTab(g, ['2'], null))).toEqual(['modified images.2'])
+    expect(changed((g) => g, { ...LIVE, images: LIVE.images.slice(1) })).toEqual(['added images.1'])
     expect(changed((g) => placeAt(g, '2', '3'))).toEqual([
       'modified images.3',
       'modified images.2'

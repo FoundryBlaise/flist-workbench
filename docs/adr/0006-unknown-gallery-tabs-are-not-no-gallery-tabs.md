@@ -54,9 +54,12 @@ In a Backup's `character.json`, which the extension reads, both sit under
 - Ids are strings. F-list's are digits; a tab made in the app has a
   `local-` id until a Pull shows the saved profile.
 - `gallery_id` on an image is `null` when there are no tabs, and left out
-  when they are unknown. An image that names no tab in the list belongs to
-  the first one.
-- Images are ordered tab by tab, and `sort_order` and `position` run
+  when they are unknown. In a gallery with tabs, `null` or an id that is
+  not in the list means the image is in no tab yet: a new tab starts
+  empty, and only the user puts images into it. F-list knows no such
+  state, so the extension refuses to upload the tabs while an image is in
+  none, rather than pick one for it.
+- Images are ordered tab by tab, those in no tab last, and `sort_order` and `position` run
   through all tabs, as on F-list.
 - Two tabs may have the same name. A name has 1 to 40 characters, and a
   gallery at most 10 tabs.

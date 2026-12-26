@@ -121,12 +121,12 @@ def test_the_first_pull_gives_an_old_workbench_its_tabs(char: str) -> None:
 
     archive_live.write_live(char, _live(galleries=TABS))
     assert archive_workbench.take_tabs_from_live(char) is True
-    # The image only the Workbench holds goes into the first tab.
+    # The image only the Workbench holds is in no tab.
     assert _layout(_bench(char)) == [
         ("2", "11"),
         ("3", "11"),
-        ("local-aa", "11"),
         ("1", "12"),
+        ("local-aa", None),
     ]
     assert archive_workbench.take_tabs_from_live(char) is False
 
@@ -150,7 +150,7 @@ def test_a_pull_leaves_known_tabs_alone_but_brings_their_ids(char: str) -> None:
         {"gallery_id": "11", "name": "Portraits"},
         {"gallery_id": made[1]["gallery_id"], "name": "Only here"},
     ]
-    assert {r["gallery_id"] for r in payload["images"]} == {"11"}
+    assert {r["gallery_id"] for r in payload["images"]} == {None}
 
 
 def test_a_live_without_tab_data_changes_nothing(char: str) -> None:
@@ -163,13 +163,18 @@ def _payload() -> dict[str, Any]:
     return archive_workbench._seed_payload_from_live(_live(galleries=TABS))
 
 
-def test_the_first_tab_takes_every_image() -> None:
+def test_a_new_tab_is_empty() -> None:
     payload = archive_workbench._seed_payload_from_live(_live(galleries=[]))
     changed = payload_ops.set_tabs(payload, [(None, "  All  "), (None, "Later")])
     first, second = payload["galleries"]
     assert (first["name"], second["name"]) == ("All", "Later")
-    assert {r["gallery_id"] for r in payload["images"]} == {first["gallery_id"]}
+    assert {r["gallery_id"] for r in payload["images"]} == {None}
     assert changed == ["galleries", "images"]
+    payload_ops.move_to_tab(payload, ["3"], second["gallery_id"])
+    assert _layout(payload)[0] == ("3", second["gallery_id"])
+    # Deleting the empty one asks for nothing: no image is in it.
+    payload_ops.set_tabs(payload, [(second["gallery_id"], "Later")])
+    assert [tab for _, tab in _layout(payload)] == [second["gallery_id"], None, None]
 
 
 def test_deleting_a_tab_never_deletes_its_images() -> None:
@@ -252,6 +257,14 @@ def test_the_diff_tells_tab_changes_apart() -> None:
         }
     }
 
+    loose = _payload()
+    next(r for r in loose["images"] if r["image_id"] == "2")["gallery_id"] = None
+    assert _images_diff(loose, loose) == {}
+    for a, b, was, now in ((live, loose, "Portraits", None), (loose, live, None, "Portraits")):
+        assert _images_diff(a, b) == {
+            "gallery_tabs": {"moved_images": [{"image_id": "2", "from": was, "to": now}]}
+        }
+
 
 def test_the_diff_reports_unknown_tabs_as_unknown() -> None:
     old = archive_workbench._seed_payload_from_live(_live())
@@ -263,11 +276,11 @@ def test_the_diff_reports_unknown_tabs_as_unknown() -> None:
     assert _images_diff(old, _payload()) == {"gallery_tabs": {"unknown_in": "before"}}
 
 
-def test_normalise_repairs_rows_that_name_no_tab() -> None:
+def test_normalise_leaves_rows_that_name_no_tab_in_none() -> None:
     payload = {
         "galleries": [{"gallery_id": 5, "name": "A"}, {"gallery_id": 5, "name": "again"}],
         "images": [{"image_id": "1", "gallery_id": "gone"}, {"image_id": "2"}],
     }
     gallery_tabs.normalise(payload)
     assert payload["galleries"] == [{"gallery_id": "5", "name": "A"}]
-    assert [r["gallery_id"] for r in payload["images"]] == ["5", "5"]
+    assert [r["gallery_id"] for r in payload["images"]] == [None, None]

@@ -397,8 +397,7 @@ def set_gallery(payload: dict[str, Any], rows: list[dict[str, Any]]) -> list[str
 
     F-list renders by `sort_order`, so a gap or a duplicate silently
     reorders the profile. Rows are given in their wanted order; with
-    Gallery tabs they end up tab by tab, and one that names no tab goes
-    into the first.
+    Gallery tabs they end up tab by tab, those in no tab last.
     """
     payload["images"] = gallery_tabs.arrange(
         [
@@ -446,9 +445,9 @@ def set_tabs(
     """Make the gallery's tabs these `(gallery_id, name)`, in this order.
     One without an id is new; a tab left out is deleted, never its images:
     they go to the end of the tab `move_to` names (by id, or by name for a
-    new one), which has to be given when a deleted tab holds any. On a
-    gallery without tabs the first one takes every image; an empty list
-    leaves the gallery without tabs."""
+    new one), which has to be given when a deleted tab holds any. A new
+    tab is empty, the first one too; an empty list leaves the gallery
+    without tabs."""
     if len(wanted) > gallery_tabs.MAX_TABS:
         raise PayloadError(f"a gallery has at most {gallery_tabs.MAX_TABS} Gallery tabs")
     had = gallery_tabs.tabs_of(payload)
@@ -464,7 +463,7 @@ def set_tabs(
 
     rows = gallery(payload)
     kept = {t["gallery_id"] for t in tabs}
-    homeless = [r for r in rows if had and r["gallery_id"] not in kept]
+    homeless = [r for r in rows if had and r["gallery_id"] and r["gallery_id"] not in kept]
     if tabs and homeless:
         target = next(
             (t for t in tabs if move_to is not None and t["gallery_id"] == str(move_to)),
@@ -476,7 +475,7 @@ def set_tabs(
                 "Say with move_images_to which of the listed tabs takes them, "
                 "by gallery_id or, for a new one, by name."
             )
-        rows = [r for r in rows if r["gallery_id"] in kept]
+        rows = [r for r in rows if r not in homeless]
         rows += [{**r, "gallery_id": target["gallery_id"]} for r in homeless]
     payload[gallery_tabs.GALLERIES] = tabs
     set_gallery(payload, rows)

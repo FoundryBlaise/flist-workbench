@@ -229,13 +229,16 @@ export function mergeWorkbench(
       sort_order: like?.find((r) => r.image_id === id)?.sort_order ?? i
     }))
     // The tabs decide the final order, and an image whose tab one side
-    // deleted goes into the first.
+    // deleted is in none. A side that turned tabs off says nothing about
+    // where an image belongs among the tabs that stay.
     const tabs = galleryTabs(payload)
     payload.images = tabs
       ? arrangeGallery(
           rows.map((row) => {
             const key = `${IMAGE_TAB}.${row.image_id}`
-            const tab = merged.get(key) ?? t.get(key) ?? m.get(key) ?? null
+            const from = source.get(key) === 'theirs' ? theirs : mine
+            const takenOut = merged.get(key) === null && !!galleryTabs(from)?.length
+            const tab = takenOut ? null : (merged.get(key) ?? t.get(key) ?? m.get(key) ?? null)
             return { ...row, gallery_id: tab as string | null }
           }),
           tabs

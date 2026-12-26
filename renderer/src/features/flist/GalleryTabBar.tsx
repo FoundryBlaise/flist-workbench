@@ -3,13 +3,19 @@ import {
   isTabName,
   MAX_GALLERY_TABS,
   MAX_GALLERY_TAB_NAME,
+  type Gallery,
   type GalleryTab
 } from '../../state/gallery'
+import type { GalleryRow } from '../../state/flist'
 import { DRAG_MIME_GALLERY_REORDER } from './constants'
 
+/** Stands for "in no tab" where a tab's id is picked. */
+export const NO_TAB = ''
+
 /** The Gallery tabs as a row to pick from: the Images tab, the gallery
- *  preview and a Foreign profile show the same one. Dropping a gallery
- *  image on a tab moves it there, when `onDropImage` is given. */
+ *  preview and a Foreign profile show the same one. Images in no tab have
+ *  an entry of their own behind the tabs. Dropping a gallery image on a
+ *  tab moves it there, when `onDropImage` is given. */
 export function GalleryTabStrip({
   tabs,
   active,
@@ -22,14 +28,18 @@ export function GalleryTabStrip({
   active: string
   counts: Map<string, number>
   onSelect: (tabId: string) => void
-  onDropImage?: (imageId: string, tabId: string) => void
+  /** `tabId` null: out of its tab. */
+  onDropImage?: (imageId: string, tabId: string | null) => void
   children?: ReactNode
 }) {
   const [over, setOver] = useState<string | null>(null)
+  const shown = counts.has(NO_TAB)
+    ? [...tabs, { gallery_id: NO_TAB, name: 'Not in a tab' }]
+    : tabs
   return (
     <div className="gallery-tabs">
       <div className="gallery-tabs__list" role="tablist" aria-label="Gallery tabs">
-        {tabs.map((tab) => (
+        {shown.map((tab) => (
           <button
             key={tab.gallery_id}
             type="button"
@@ -37,7 +47,9 @@ export function GalleryTabStrip({
             aria-selected={tab.gallery_id === active}
             className={`gallery-tabs__tab${
               tab.gallery_id === active ? ' gallery-tabs__tab--active' : ''
-            }${tab.gallery_id === over ? ' gallery-tabs__tab--over' : ''}`}
+            }${tab.gallery_id === over ? ' gallery-tabs__tab--over' : ''}${
+              tab.gallery_id === NO_TAB ? ' gallery-tabs__tab--none' : ''
+            }`}
             onClick={() => onSelect(tab.gallery_id)}
             onDragOver={(e) => {
               if (!onDropImage || !e.dataTransfer.types.includes(DRAG_MIME_GALLERY_REORDER)) return
@@ -52,7 +64,7 @@ export function GalleryTabStrip({
               if (!onDropImage || !imageId) return
               e.preventDefault()
               e.stopPropagation()
-              onDropImage(imageId, tab.gallery_id)
+              onDropImage(imageId, tab.gallery_id === NO_TAB ? null : tab.gallery_id)
             }}
           >
             {tab.name} <span className="gallery-tabs__count">{counts.get(tab.gallery_id) ?? 0}</span>
@@ -64,16 +76,30 @@ export function GalleryTabStrip({
   )
 }
 
-/** How many of the rows each tab holds. */
+/** How many of the rows each tab holds, and under NO_TAB how many are in
+ *  none, if any. */
 export function tabCounts(rows: { gallery_id?: string | null }[]): Map<string, number> {
   const out = new Map<string, number>()
-  for (const { gallery_id: id } of rows) if (id) out.set(id, (out.get(id) ?? 0) + 1)
+  for (const { gallery_id } of rows) {
+    const id = gallery_id ?? NO_TAB
+    out.set(id, (out.get(id) ?? 0) + 1)
+  }
   return out
 }
 
-/** The picked tab, or the first one when that is gone. Null without tabs. */
-export function activeTab(tabs: GalleryTab[] | null, picked: string | null): GalleryTab | null {
-  return tabs?.find((t) => t.gallery_id === picked) ?? tabs?.[0] ?? null
+/** The id of the tab to show: the picked one if it is still there, else
+ *  the images in no tab, which wait to be sorted, else the first tab.
+ *  Null for a gallery without tabs. */
+export function shownTab(gallery: Gallery, picked: string | null): string | null {
+  const { tabs, rows } = gallery
+  if (!tabs?.length) return null
+  if (picked && tabs.some((t) => t.gallery_id === picked)) return picked
+  return rows.some((r) => !r.gallery_id) ? NO_TAB : tabs[0].gallery_id
+}
+
+/** The rows the tab `shownTab` names holds; all of them for null. */
+export function rowsInTab(rows: GalleryRow[], tabId: string | null): GalleryRow[] {
+  return tabId === null ? rows : rows.filter((r) => (r.gallery_id ?? NO_TAB) === tabId)
 }
 
 /** The strip with the buttons that edit the Workbench's Gallery tabs. */
@@ -90,34 +116,35 @@ export function GalleryTabEditor({
 }: {
   /** Null: this Workbench does not know its Gallery tabs. */
   tabs: GalleryTab[] | null
-  active: GalleryTab | null
+  /** From `shownTab`. */
+  active: string | null
   counts: Map<string, number>
   onSelect: (tabId: string) => void
-  onDropImage: (imageId: string, tabId: string) => void
+  onDropImage: (imageId: string, tabId: string | null) => void
   onAdd: (name: string) => void
   onRename: (tabId: string, name: string) => void
   onShift: (tabId: string, by: -1 | 1) => void
   onDelete: (tabId: string) => void
 }) {
   const [naming, setNaming] = useState<'add' | 'rename' | null>(null)
-  const activeId = active?.gallery_id ?? null
-  useEffect(() => setNaming(null), [activeId])
+  const activeTab = tabs?.find((t) => t.gallery_id === active) ?? null
+  useEffect(() => setNaming(null), [active])
 
   const form = naming && (
     <TabNameForm
       key={naming}
-      initial={naming === 'rename' ? (active?.name ?? '') : ''}
+      initial={naming === 'rename' ? (activeTab?.name ?? '') : ''}
       submitLabel={naming === 'rename' ? 'Rename' : 'Add'}
       onCancel={() => setNaming(null)}
       onSubmit={(name) => {
         setNaming(null)
         if (naming === 'add') onAdd(name)
-        else if (active) onRename(active.gallery_id, name)
+        else if (activeTab) onRename(activeTab.gallery_id, name)
       }}
     />
   )
 
-  if (!tabs || !active) {
+  if (!tabs || active === null) {
     return (
       <div className="gallery-tabs gallery-tabs--none">
         {tabs === null && (
@@ -131,7 +158,7 @@ export function GalleryTabEditor({
             type="button"
             className="gallery-tabs__btn"
             onClick={() => setNaming('add')}
-            title="The first Gallery tab takes all images"
+            title="Sort the gallery into tabs. A new tab is empty."
             data-testid="gallery-tabs-add"
           >
             Add tabs
@@ -141,11 +168,12 @@ export function GalleryTabEditor({
     )
   }
 
-  const index = tabs.indexOf(active)
+  const index = activeTab ? tabs.indexOf(activeTab) : -1
+  const loose = counts.get(NO_TAB) ?? 0
   return (
     <GalleryTabStrip
       tabs={tabs}
-      active={active.gallery_id}
+      active={active}
       counts={counts}
       onSelect={onSelect}
       onDropImage={onDropImage}
@@ -166,38 +194,49 @@ export function GalleryTabEditor({
           >
             + Tab
           </button>
-          <button type="button" className="gallery-tabs__btn" onClick={() => setNaming('rename')}>
-            Rename
-          </button>
-          <button
-            type="button"
-            className="gallery-tabs__btn"
-            disabled={index === 0}
-            onClick={() => onShift(active.gallery_id, -1)}
-            aria-label="Move the tab left"
-            title="Move the tab left"
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            className="gallery-tabs__btn"
-            disabled={index === tabs.length - 1}
-            onClick={() => onShift(active.gallery_id, 1)}
-            aria-label="Move the tab right"
-            title="Move the tab right"
-          >
-            →
-          </button>
-          <button
-            type="button"
-            className="gallery-tabs__btn"
-            onClick={() => onDelete(active.gallery_id)}
-            title="Delete the tab. Its images stay on the profile."
-          >
-            Delete tab
-          </button>
+          {activeTab && (
+            <>
+              <button type="button" className="gallery-tabs__btn" onClick={() => setNaming('rename')}>
+                Rename
+              </button>
+              <button
+                type="button"
+                className="gallery-tabs__btn"
+                disabled={index === 0}
+                onClick={() => onShift(activeTab.gallery_id, -1)}
+                aria-label="Move the tab left"
+                title="Move the tab left"
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                className="gallery-tabs__btn"
+                disabled={index === tabs.length - 1}
+                onClick={() => onShift(activeTab.gallery_id, 1)}
+                aria-label="Move the tab right"
+                title="Move the tab right"
+              >
+                →
+              </button>
+              <button
+                type="button"
+                className="gallery-tabs__btn"
+                onClick={() => onDelete(activeTab.gallery_id)}
+                title="Delete the tab. Its images stay on the profile."
+              >
+                Delete tab
+              </button>
+            </>
+          )}
         </div>
+      )}
+      {loose > 0 && (
+        <span className="gallery-tabs__hint gallery-tabs__hint--row" data-testid="gallery-tabs-loose">
+          {loose} image{loose === 1 ? ' is' : 's are'} in no tab. Drag them onto one, or select them
+          and use “Move to tab…”. F-list has every image in a tab, so the tabs can be uploaded once
+          all are sorted.
+        </span>
       )}
     </GalleryTabStrip>
   )

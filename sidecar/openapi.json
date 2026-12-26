@@ -7657,7 +7657,7 @@
           "created_at"
         ],
         "title": "KeptBackup",
-        "description": "The Backup that keeps the Workbench a Restore or a reset to Live\nreplaced."
+        "description": "The Backup that keeps the Workbench a Restore, a reset to Live or\na Load replaced."
       },
       "LabelOverrideItem": {
         "properties": {

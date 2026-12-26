@@ -854,8 +854,8 @@ def set_gallery_tabs(
     `gallery_id` from list_images; an entry without one is a new tab. A
     tab left out is deleted, its images stay on the profile and go to
     `move_images_to`, a listed tab's gallery_id or, for a new one, its
-    name. A gallery's first tab takes all its images, and an empty list
-    turns tabs off. At most 10 tabs, names up to 40 characters.
+    name. A new tab is empty, the first one too: fill it with
+    move_images_to_gallery_tab. An empty list turns tabs off. At most 10 tabs, names up to 40 characters.
 
     When the tabs are unknown (`gallery_tabs` is null in list_images),
     pull first: otherwise an Upload replaces the tabs the profile may
@@ -892,15 +892,18 @@ def move_images_to_gallery_tab(
 
 def _edit_tabs(name: str, character: str, mutate) -> dict[str, Any]:  # noqa: ANN001
     """One Gallery tab edit, answered with the tabs as they are now and
-    how many images each holds."""
+    how many images each holds, and how many are in none."""
     from services import payload_ops
 
     target = _writable(character)
     tabs: list[dict[str, Any]] = []
+    loose = 0
 
     def edit(payload: dict[str, Any]) -> payload_ops.EditResult:
+        nonlocal loose
         result = mutate(payload)
         rows = payload_ops.gallery(payload)
+        loose = sum(r.get("gallery_id") is None for r in rows)
         tabs[:] = [
             {**tab, "images": sum(r["gallery_id"] == tab["gallery_id"] for r in rows)}
             for tab in gallery_tabs.tabs_of(payload) or []
@@ -909,7 +912,11 @@ def _edit_tabs(name: str, character: str, mutate) -> dict[str, Any]:  # noqa: AN
 
     _apply(target, edit)
     audit(name, character=target.name)
-    return {"character": target.name, "gallery_tabs": tabs}
+    out: dict[str, Any] = {"character": target.name, "gallery_tabs": tabs}
+    if tabs and loose:
+        out["images_in_no_tab"] = loose
+        out["note"] = "The tabs can be uploaded once every image is in one."
+    return out
 
 
 @tool(tags=TAG_CHARACTER, title="Remove an image from the profile")
@@ -1074,7 +1081,7 @@ def add_image(
 ) -> dict[str, Any]:
     """Add an image that is already in the character's image folder to
     the profile gallery, at the end. With Gallery tabs, `gallery_id`
-    names the tab; the first one is the default.
+    names the tab; without it the image is in none yet.
 
     `list_images` shows what is available under `not_on_profile`.
     """

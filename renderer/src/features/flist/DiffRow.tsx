@@ -160,11 +160,11 @@ function ImageDiffCell({
       />
       <div className="diff-image-cell__meta">
         <div className="diff-image-cell__pos">#{side.position + 1}</div>
-        {side.tab !== null && (
+        {(side.tab !== null || side.tabMoved) && (
           <div
             className={`diff-image-cell__tab${side.tabMoved ? ' diff-image-cell__tab--moved' : ''}`}
           >
-            {side.tab}
+            {side.tab ?? 'not in a tab'}
           </div>
         )}
         {side.description && (

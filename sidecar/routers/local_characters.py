@@ -11,9 +11,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 import archive_load
-from routers.workbench import KeptBackup
 from services import local_characters
-from wire import WireModel
+from wire import KeptBackup, WireModel
 
 router = APIRouter()
 

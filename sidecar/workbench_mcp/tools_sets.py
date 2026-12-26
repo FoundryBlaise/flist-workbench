@@ -568,7 +568,8 @@ def list_images(
     `sort_order` is the position on the profile page, counting from 0.
     `gallery_tabs` lists the Gallery tabs in order and each image's
     `gallery_id` names its tab: an empty list means the gallery has no
-    tabs, null that they are unknown until the next pull.
+    tabs, null that they are unknown until the next pull. An image whose
+    `gallery_id` is null in a gallery with tabs is in none yet.
     Each `not_on_profile` entry also carries `width`, `height`, `sha256`,
     `source_name` (the file name it was imported under, when known) and
     `referenced_by`: whether the Workbench's gallery and Live use it,

@@ -42,8 +42,9 @@ _Avoid_: library, image store, unused images
 
 **Gallery tab**:
 A named group of images in a character's gallery, as F-list shows it on
-the profile. Optional; once a gallery has any, every image in it is in
-exactly one. A profile without Gallery tabs is not the same as one whose
+the profile. Optional, and empty when it is made. On F-list every image
+of a gallery that has any is in exactly one; in the Workbench an image
+can be in none until the user moves it into one. A profile without Gallery tabs is not the same as one whose
 Gallery tabs are unknown because it was saved before the app kept them.
 _Avoid_: album, folder, sub-gallery, image tab, a bare "tab"
 

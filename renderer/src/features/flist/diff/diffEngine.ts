@@ -418,7 +418,8 @@ export function computeDiff(
   const tabMoved = (id: string): boolean => {
     const w = workingImages.get(id)
     const r = rightImages.get(id)
-    return byTab && !!w && !!r && tabPairs.get(w.tabId ?? '') !== r.tabId
+    if (!byTab || !w || !r) return false
+    return (w.tabId === null ? null : tabPairs.get(w.tabId)) !== r.tabId
   }
   const comparable = new Set(
     Array.from(workingImages.keys()).filter((id) => rightImages.has(id) && !tabMoved(id))

@@ -3385,8 +3385,8 @@ export interface components {
         };
         /**
          * KeptBackup
-         * @description The Backup that keeps the Workbench a Restore or a reset to Live
-         *     replaced.
+         * @description The Backup that keeps the Workbench a Restore, a reset to Live or
+         *     a Load replaced.
          */
         KeptBackup: {
             /** Filename */
