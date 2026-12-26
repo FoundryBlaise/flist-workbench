@@ -35,7 +35,7 @@ import {
   sortUnifiedKinks
 } from '../flist/kinksUnified'
 import { KinkColumns } from '../flist/KinkColumns'
-import { GalleryTabStrip, rowsInTab, shownTab, tabCounts } from '../flist/GalleryTabBar'
+import { activeTab, GalleryTabStrip, tabCounts } from '../flist/GalleryTabBar'
 
 type Mapping = Record<string, unknown> | null
 
@@ -315,11 +315,10 @@ export function ForeignImagesPane({
   profile: ForeignProfilePayload
   characterName: string
 }) {
-  const gallery = useMemo(() => readGallery(profile), [profile])
-  const { rows, tabs } = gallery
+  const { rows, tabs } = useMemo(() => readGallery(profile), [profile])
   const [pickedTab, setPickedTab] = useState<string | null>(null)
-  const tabId = shownTab(gallery, pickedTab)
-  const shown = rowsInTab(rows, tabId)
+  const tab = activeTab(tabs, pickedTab)
+  const shown = tab ? rows.filter((r) => r.gallery_id === tab.gallery_id) : rows
 
   if (rows.length === 0) {
     return (
@@ -332,10 +331,10 @@ export function ForeignImagesPane({
 
   return (
     <div className="foreign-images-pane">
-      {tabId !== null && tabs && (
+      {tab && tabs && (
         <GalleryTabStrip
           tabs={tabs}
-          active={tabId}
+          active={tab.gallery_id}
           counts={tabCounts(rows)}
           onSelect={setPickedTab}
         />

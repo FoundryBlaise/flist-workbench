@@ -184,9 +184,9 @@ one answers `no_live` or `local_character`. Renaming and deleting one is
 done in the app window.
 
 **Gallery tabs** — `list_images` shows them, `set_gallery_tabs` sets the
-whole list, `move_images_to_gallery_tab` sorts images into them. A new
-tab is empty, and the extension uploads tabs only once every image is in
-one. While
+whole list, `move_images_to_gallery_tab` sorts images into them. New tabs
+are empty; the images of a gallery that had none stay in a tab
+"Gallery". While
 they are unknown (a Workbench from before the app kept them), an Upload
 leaves the ones on F-list alone.
 

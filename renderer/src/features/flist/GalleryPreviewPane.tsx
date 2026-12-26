@@ -4,7 +4,7 @@ import { selectWorkingSlot, useStore } from '../../state'
 import type { GalleryRow } from '../../state/flist'
 import { moveToTab, placeAt, readGallery } from '../../state/gallery'
 import { DRAG_MIME_GALLERY_REORDER } from './constants'
-import { GalleryTabStrip, rowsInTab, shownTab, tabCounts } from './GalleryTabBar'
+import { activeTab, GalleryTabStrip, tabCounts } from './GalleryTabBar'
 
 /**
  * Right-pane gallery preview shown when the Images tab is active.
@@ -26,8 +26,11 @@ export function GalleryPreviewPane() {
   const setGallery = useStore((s) => s.flistSetGalleryImages)
   const whole = useMemo(() => readGallery(slot?.payload), [slot])
   const [pickedTab, setPickedTab] = useState<string | null>(null)
-  const tabId = shownTab(whole, pickedTab)
-  const gallery = useMemo(() => rowsInTab(whole.rows, tabId), [whole, tabId])
+  const tab = activeTab(whole.tabs, pickedTab)
+  const gallery = useMemo(
+    () => (tab ? whole.rows.filter((r) => r.gallery_id === tab.gallery_id) : whole.rows),
+    [whole, tab]
+  )
   // Reorder is only meaningful when there's an editable working slot
   // backing the gallery. Without one, the tile heap stays read-only.
   const reorderEnabled = Boolean(characterId && slot)
@@ -73,10 +76,10 @@ export function GalleryPreviewPane() {
     <>
       <div className="flist-gallery-preview" data-testid="flist-gallery-preview">
         <div className="flist-gallery-preview__heading">Images</div>
-        {tabId !== null && whole.tabs && (
+        {tab && whole.tabs && (
           <GalleryTabStrip
             tabs={whole.tabs}
-            active={tabId}
+            active={tab.gallery_id}
             counts={tabCounts(whole.rows)}
             onSelect={setPickedTab}
             onDropImage={

@@ -316,21 +316,17 @@ def _compare_tabs(
     moved: set[str] = set()
     if old_tabs and new_tabs:
         was = {r["image_id"]: r["gallery_id"] for r in old_rows}
-        # An image in no tab has None for its tab, on either side.
-        same: dict[str | None, str | None] = {**pairs, None: None}
         rows = []
         for row in new_rows:
-            if row["image_id"] not in was:
-                continue
-            before_id = was[row["image_id"]]
-            if before_id in same and same[before_id] == row["gallery_id"]:
+            before_id = was.get(row["image_id"])
+            if before_id is None or pairs.get(before_id) == row["gallery_id"]:
                 continue
             moved.add(row["image_id"])
             rows.append(
                 {
                     "image_id": row["image_id"],
-                    "from": old_names.get(before_id),
-                    "to": new_names.get(row["gallery_id"]),
+                    "from": old_names[before_id],
+                    "to": new_names[row["gallery_id"]],
                 }
             )
         if rows:

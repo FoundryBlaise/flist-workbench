@@ -16,6 +16,9 @@ export type Gallery = { rows: GalleryRow[]; tabs: GalleryTab[] | null }
 /** F-list's own limits. */
 export const MAX_GALLERY_TABS = 10
 export const MAX_GALLERY_TAB_NAME = 40
+/** What F-list calls the tab that keeps the images when the first one is
+ *  added to a gallery without tabs. */
+export const FIRST_GALLERY_TAB = 'Gallery'
 
 function position(value: unknown, fallback: number): number {
   const n = typeof value === 'string' && value === '' ? NaN : Number(value ?? NaN)
@@ -43,21 +46,19 @@ export function galleryTabs(payload: unknown): GalleryTab[] | null {
   return out.sort((a, b) => a.order - b.order).map((o) => o.tab)
 }
 
-/** Rows given in their wanted order, as a payload stores them: tab by
- *  tab, those in no tab (or one that is gone) last with a null id,
- *  positions 0..n-1 through all of them. With unknown tabs no row names
- *  one. */
+/** Rows given in their wanted order, as a payload stores them: each in a
+ *  tab that exists (the first when it names none), tab by tab, positions
+ *  0..n-1 through all of them. With unknown tabs no row names one. */
 export function arrangeGallery(rows: GalleryRow[], tabs: GalleryTab[] | null): GalleryRow[] {
   const rank = new Map((tabs ?? []).map((t, i) => [t.gallery_id, i]))
   const placed = rows.map((row): GalleryRow => {
     const { gallery_id: tabId, ...rest } = row
     if (tabs === null) return rest
     if (tabs.length === 0) return { ...rest, gallery_id: null }
-    return { ...rest, gallery_id: tabId && rank.has(tabId) ? tabId : null }
+    return { ...rest, gallery_id: tabId && rank.has(tabId) ? tabId : tabs[0].gallery_id }
   })
   if (rank.size > 0) {
-    const place = (row: GalleryRow): number => rank.get(row.gallery_id ?? '') ?? rank.size
-    placed.sort((a, b) => place(a) - place(b))
+    placed.sort((a, b) => rank.get(a.gallery_id as string)! - rank.get(b.gallery_id as string)!)
   }
   return placed.map((row, i) => ({ ...row, sort_order: i }))
 }
@@ -103,13 +104,19 @@ export function isTabName(name: string): boolean {
   return length >= 1 && length <= MAX_GALLERY_TAB_NAME
 }
 
-/** A new, empty tab after the others: images are only ever moved into a
- *  tab on purpose. */
+function newTab(name: string): GalleryTab {
+  return {
+    gallery_id: `local-${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`,
+    name: name.trim()
+  }
+}
+
+/** A new, empty tab after the others. In a gallery without tabs the
+ *  images stay together in a tab "Gallery" before it, as on F-list. */
 export function addTab(gallery: Gallery, name: string): Gallery {
-  const tabs = gallery.tabs ?? []
+  const tabs = gallery.tabs?.length ? gallery.tabs : [newTab(FIRST_GALLERY_TAB)]
   if (!isTabName(name) || tabs.length >= MAX_GALLERY_TABS) return gallery
-  const id = `local-${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
-  const next = [...tabs, { gallery_id: id, name: name.trim() }]
+  const next = [...tabs, newTab(name)]
   return { tabs: next, rows: arrangeGallery(gallery.rows, next) }
 }
 
@@ -146,10 +153,9 @@ export function deleteTab(gallery: Gallery, tabId: string, moveTo: string | null
   return { tabs: left, rows: arrangeGallery(rows, left) }
 }
 
-/** Move images to the end of a tab, in the order given; null takes them
- *  out of their tabs. */
-export function moveToTab(gallery: Gallery, imageIds: string[], tabId: string | null): Gallery {
-  if (tabId !== null && !gallery.tabs?.some((t) => t.gallery_id === tabId)) return gallery
+/** Move images to the end of a tab, in the order given. */
+export function moveToTab(gallery: Gallery, imageIds: string[], tabId: string): Gallery {
+  if (!gallery.tabs?.some((t) => t.gallery_id === tabId)) return gallery
   const moved = imageIds
     .map((id) => gallery.rows.find((r) => r.image_id === id))
     .filter((r): r is GalleryRow => !!r)
@@ -185,7 +191,7 @@ export function matchTabs(a: GalleryTab[], b: GalleryTab[]): Map<string, string>
 }
 
 /** The gallery with Live's tabs: every image that is on Live back in its
- *  tab there, the others where their tab went, or in none. Which
+ *  tab there, the others where their tab went, or in the first. Which
  *  images there are, and their captions, stay. */
 export function takeTabs(gallery: Gallery, live: Gallery): Gallery {
   if (!live.tabs) return gallery

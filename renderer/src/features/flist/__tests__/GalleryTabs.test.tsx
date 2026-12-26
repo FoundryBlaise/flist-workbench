@@ -59,34 +59,21 @@ afterEach(() => {
   fake.restore()
 })
 
-it('a new tab is empty; its images are dragged or moved there', () => {
+it('a new tab is empty and the images stay in "Gallery", in view to be dragged over', () => {
   show({ galleries: [], images: [image('0', null), image('1', null)] })
   fireEvent.click(screen.getByTestId('gallery-tabs-add'))
   nameTab('Portraits', 'Add')
-  const id = gallery().tabs![0].gallery_id
-  expect(layout()).toEqual(['0:null', '1:null'])
-  // The images stay in view, to be dragged over.
-  expect(screen.getAllByPlaceholderText('(no description)')).toHaveLength(2)
-  expect(screen.getByRole('tab', { name: 'Not in a tab 2' }).getAttribute('aria-selected')).toBe('true')
+  const [first, id] = gallery().tabs!.map((t) => t.gallery_id)
+  expect(layout()).toEqual([`0:${first}`, `1:${first}`])
+  expect(screen.getByRole('tab', { name: 'Gallery 2' }).getAttribute('aria-selected')).toBe('true')
   expect(useStore.getState().flistWorking[CID].overlay).toEqual(['images', 'galleries'])
-
   const drag = {
     types: [DRAG_MIME_GALLERY_REORDER],
     getData: (type: string) => (type === DRAG_MIME_GALLERY_REORDER ? '1' : '')
   }
   fireEvent.drop(screen.getByRole('tab', { name: 'Portraits 0' }), { dataTransfer: drag })
-  expect(layout()).toEqual([`1:${id}`, '0:null'])
-  expect(screen.getByTestId('gallery-tabs-loose').textContent).toMatch(/^1 image is in no tab/)
-
-  fireEvent.click(screen.getByLabelText('Select 0'))
-  fireEvent.change(screen.getByLabelText('Move the selected images to a Gallery tab'), {
-    target: { value: id }
-  })
-  expect(layout()).toEqual([`1:${id}`, `0:${id}`])
-  expect(screen.queryByRole('tab', { name: /Not in a tab/ })).toBeNull()
-  expect(screen.queryByTestId('gallery-tabs-loose')).toBeNull()
-
-  for (let i = 0; i < 3; i++) useStore.getState().flistUndo(CID)
+  expect(layout()).toEqual([`0:${first}`, `1:${id}`])
+  for (let i = 0; i < 2; i++) useStore.getState().flistUndo(CID)
   expect(gallery().tabs).toEqual([])
 })
 

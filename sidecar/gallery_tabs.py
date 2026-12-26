@@ -17,6 +17,9 @@ from typing import Any
 #: F-list's own limits.
 MAX_TABS = 10
 MAX_NAME_LENGTH = 40
+#: What F-list calls the tab that keeps the images when the first one is
+#: added to a gallery without tabs.
+FIRST_TAB = "Gallery"
 
 GALLERIES = "galleries"
 
@@ -63,9 +66,9 @@ def arrange(
     rows: list[dict[str, Any]], tabs: list[dict[str, str]] | None
 ) -> list[dict[str, Any]]:
     """Gallery rows, given in their wanted order, as a payload stores
-    them: tab by tab, those in no tab (or one that is gone) last with a
-    None id, `sort_order` running 0..n-1 through all of them. With unknown
-    tabs no row names one."""
+    them: each in a tab that exists (the first one when it names none),
+    tab by tab, `sort_order` running 0..n-1 through all of them. With
+    unknown tabs no row names one."""
     out = [dict(row) for row in rows]
     if tabs is None:
         for row in out:
@@ -77,8 +80,8 @@ def arrange(
         rank = {tab["gallery_id"]: i for i, tab in enumerate(tabs)}
         for row in out:
             tab_id = str(row.get("gallery_id"))
-            row["gallery_id"] = tab_id if tab_id in rank else None
-        out.sort(key=lambda row: rank.get(row["gallery_id"], len(rank)))
+            row["gallery_id"] = tab_id if tab_id in rank else tabs[0]["gallery_id"]
+        out.sort(key=lambda row: rank[row["gallery_id"]])
     for index, row in enumerate(out):
         row["sort_order"] = index
     return out
@@ -110,7 +113,7 @@ def take_from_live(payload: dict[str, Any], live: dict[str, Any]) -> bool:
     whether anything changed.
 
     Unknown tabs become Live's: each image both hold goes into its tab on
-    F-list, the others into none. Known tabs stay the user's
+    F-list, the others into the first one. Known tabs stay the user's
     own. Only a tab whose id F-list does not know, made here and uploaded
     since, takes the id of F-list's tab of the same name.
     """

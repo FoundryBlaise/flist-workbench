@@ -27,14 +27,7 @@ import {
   type Selection
 } from './imageSelection'
 import { FLIST_MAX_UPLOAD_BYTES, formatBytes, usageNotes } from './imageUsage'
-import {
-  DeleteTabModal,
-  GalleryTabEditor,
-  GalleryTabStrip,
-  rowsInTab,
-  shownTab,
-  tabCounts
-} from './GalleryTabBar'
+import { activeTab, DeleteTabModal, GalleryTabEditor, GalleryTabStrip, tabCounts } from './GalleryTabBar'
 import { ImagesConfirmModal } from './ImagesConfirmModal'
 import { ImagesTrash, trashEntryCount } from './ImagesTrash'
 
@@ -135,24 +128,22 @@ export function ImagesTab({
   const [pickedTab, setPickedTab] = useState<string | null>(null)
   const [deletingTab, setDeletingTab] = useState<string | null>(null)
   const [gallerySel, setGallerySel] = useState<Selection>(EMPTY_SELECTION)
-  const tabId = shownTab(whole, pickedTab)
-  const tab = whole.tabs?.find((t) => t.gallery_id === tabId) ?? null
+  const tab = activeTab(whole.tabs, pickedTab)
+  const tabId = tab?.gallery_id ?? null
   const counts = useMemo(() => tabCounts(gallery), [gallery])
   const shown = useMemo<GalleryRow[]>(
-    () => rowsInTab(gallery, tabId),
+    () => (tabId ? gallery.filter((e) => e.gallery_id === tabId) : gallery),
     [gallery, tabId]
   )
   const shownIds = useMemo(() => shown.map((e) => e.image_id), [shown])
   useEffect(() => {
     setGallerySel((s) => pruneSelection(s, shownIds))
   }, [shownIds])
-  // There is another tab the shown images could go to.
-  const canMove = (whole.tabs ?? []).some((t) => t.gallery_id !== tabId)
   const saveTabs = (next: Gallery): void => {
     if (next === whole) return
     setGallery(characterId, next.rows, { tabs: next.tabs })
   }
-  const moveToGalleryTab = (imageIds: string[], target: string | null): void => {
+  const moveToGalleryTab = (imageIds: string[], target: string): void => {
     const next = moveToTab(whole, imageIds, target)
     if (next === whole) return
     setGallery(characterId, next.rows)
@@ -270,7 +261,7 @@ export function ImagesTab({
 
   // ---- gallery <-> pool moves (Ctrl+Z undoes them) ---------------------
   const handleMoveToPool = (imageId: string) => moveToPool(characterId, imageId)
-  const handleMoveToProfile = (imageId: string) => addToProfile(characterId, [imageId], tabId || undefined)
+  const handleMoveToProfile = (imageId: string) => addToProfile(characterId, [imageId], tabId)
 
   const moveGalleryEntry = (imageId: string, dir: -1 | 1) => {
     const target = shownIds[shownIds.indexOf(imageId) + dir]
@@ -307,7 +298,7 @@ export function ImagesTab({
   const addSelectedToGallery = () => {
     const ids = sel.ids
     if (!ids.length) return
-    addToProfile(characterId, ids, tabId || undefined)
+    addToProfile(characterId, ids, tabId)
     setSel(EMPTY_SELECTION)
   }
 
@@ -529,11 +520,11 @@ export function ImagesTab({
             </span>
           </header>
           {readOnly ? (
-            tabId !== null &&
+            tab &&
             whole.tabs && (
               <GalleryTabStrip
                 tabs={whole.tabs}
-                active={tabId}
+                active={tab.gallery_id}
                 counts={counts}
                 onSelect={setPickedTab}
               />
@@ -541,7 +532,7 @@ export function ImagesTab({
           ) : (
             <GalleryTabEditor
               tabs={whole.tabs}
-              active={tabId}
+              active={tab}
               counts={counts}
               onSelect={setPickedTab}
               onDropImage={(imageId, target) => moveToGalleryTab([imageId], target)}
@@ -555,7 +546,7 @@ export function ImagesTab({
               onDelete={setDeletingTab}
             />
           )}
-          {!readOnly && whole.tabs && canMove && gallerySel.ids.length > 0 && (
+          {!readOnly && whole.tabs && whole.tabs.length > 1 && gallerySel.ids.length > 0 && (
             <div className="flist-images-actionbar" data-testid="gallery-tabs-actionbar">
               <span>{gallerySel.ids.length} selected</span>
               {gallerySel.ids.length < shownIds.length && (
@@ -649,7 +640,7 @@ export function ImagesTab({
                   }
                 }}
               >
-                {!readOnly && canMove && (
+                {!readOnly && whole.tabs && whole.tabs.length > 1 && (
                   <input
                     type="checkbox"
                     className="flist-images-select"
