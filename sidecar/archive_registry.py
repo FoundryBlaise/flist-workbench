@@ -14,6 +14,9 @@ Layout under `<userdata>/characters/<character folder>/` (ADR 0001):
     layout.json                      written once the folder has this
                                      shape (`workbench_migration`)
 
+A Local character's folder is named by its id and has no `live.json`;
+deleted ones wait in `characters/_trash/` (`services.local_characters`).
+
 `<image_id>` is digits for F-list-pulled images, `local-<sha8>` for user
 uploads that haven't been restored to F-list yet. There's no separate
 sha-keyed pool — bytes live in `images/` once, and the renderer treats
@@ -48,6 +51,7 @@ import functools
 import json
 import re
 import threading
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Iterable, TypeVar
 
@@ -66,6 +70,10 @@ REGISTRY_FILENAME = "_registry.json"
 #: Code that walks folders without an id (the startup migration) joins
 #: it on; everything else asks `backups_dir`.
 BACKUPS_DIRNAME = "backups"
+
+#: Where deleted Local characters wait, below `characters/`. Folders with
+#: a leading underscore are never read as characters.
+TRASH_DIRNAME = "_trash"
 
 
 def root() -> Path:
@@ -251,9 +259,75 @@ def _register_character(cid: str, name: str) -> str:
     changed = reg.get(cid) != entry
     reg[cid] = entry
     save_registry(reg)
+    give_way([name])
     if changed:
         publish(events.CHARACTERS_CHANGED, cid)
     return entry["folder"]
+
+
+# ---- Local characters ------------------------------------------------
+#
+# Characters that exist only in the app. Their id is their folder's name
+# too, so renaming one moves nothing and no Pull can want its folder.
+
+_LOCAL_ID_RE = re.compile(r"^local-[0-9a-f]{12}$")
+
+#: Added to a Local character's name when F-list turns out to have a
+#: character of that name. F-list allows no parentheses in names, so it
+#: can never be taken there.
+LOCAL_SUFFIX = "Local"
+
+
+def is_local(character_id: int | str) -> bool:
+    """Whether the id is a Local character's. F-list's ids are numbers."""
+    return bool(_LOCAL_ID_RE.fullmatch(str(character_id)))
+
+
+def new_local_id() -> str:
+    return f"local-{uuid.uuid4().hex[:12]}"
+
+
+def free_name(name: str, taken: set[str], *, suffix: str) -> str:
+    """`name`, or with `(suffix)`, `(suffix 2)` ... behind it, the first
+    that is not in `taken` (lowercased names)."""
+    candidate, n = name, 0
+    while candidate.strip().lower() in taken:
+        n += 1
+        candidate = f"{name} ({suffix})" if n == 1 else f"{name} ({suffix} {n})"
+    return candidate
+
+
+def register_local(character_id: str, name: str) -> None:
+    """Record a new Local character, or a new name for one."""
+    with _REGISTRY_LOCK:
+        reg = dict(load_registry())
+        reg[character_id] = {"name": name, "folder": character_id}
+        save_registry(reg)
+    publish(events.CHARACTERS_CHANGED, character_id)
+
+
+def unregister_local(character_id: str) -> None:
+    with _REGISTRY_LOCK:
+        reg = dict(load_registry())
+        reg.pop(character_id, None)
+        save_registry(reg)
+    publish(events.CHARACTERS_CHANGED, character_id)
+
+
+def give_way(names: Iterable[str]) -> None:
+    """Rename every Local character whose name one of the user's F-list
+    characters turns out to have, so a name still means one character
+    everywhere: in MCP calls, Upload sources and the character list."""
+    wanted = {n.strip().lower() for n in names if isinstance(n, str)}
+    with _REGISTRY_LOCK:
+        for cid, entry in list(load_registry().items()):
+            name = entry.get("name") or ""
+            if not is_local(cid) or name.strip().lower() not in wanted:
+                continue
+            taken = wanted | {
+                (e.get("name") or "").strip().lower() for e in load_registry().values()
+            }
+            register_local(cid, free_name(name, taken, suffix=LOCAL_SUFFIX))
 
 
 def _maybe_migrate_id_folders() -> None:
@@ -425,8 +499,9 @@ def character_dir(character_id: int | str) -> Path:
 
 def create_character_dir(character_id: int | str) -> Path:
     """Create a character's folder: the moment a character comes into
-    the archive. Only a Pull (`write_live`) calls this; every other path
-    finds the character with `character_dir`."""
+    the archive. Only a Pull (`write_live`) and making a Local character
+    call this; every other path finds the character with
+    `character_dir`."""
     p, _registered = _folder_for(character_id)
     p.mkdir(parents=True, exist_ok=True)
     return p
@@ -467,7 +542,8 @@ def same_character_name(a: str | None, b: str | None) -> bool:
 
 def character_name(character_id: int | str) -> str | None:
     """The name of a character the archive holds, which is also the name
-    its Logs are kept under. The registry's when a Pull recorded one,
+    its Logs are kept under, unless it is a Local character, which has
+    none. The registry's when a Pull recorded one,
     else the one in its Live."""
     entry = load_registry().get(str(character_id)) or {}
     if entry.get("name"):
@@ -478,11 +554,23 @@ def character_name(character_id: int | str) -> str | None:
     return None
 
 
+def _count_backups(folder: Path) -> int:
+    zip_dir = folder / BACKUPS_DIRNAME
+    if not zip_dir.exists():
+        return 0
+    return sum(
+        1
+        for child in zip_dir.iterdir()
+        if child.is_file() and child.suffix.lower() == ".zip"
+    )
+
+
 def list_archived_characters() -> list[dict[str, Any]]:
     """Walk `<userdata>/characters/` and surface every directory that
     looks like a character archive. Each entry: `{id, name, last_pulled_at,
-    backup_count}`. Name comes from the Live — we never had a name without a Live, so
-    missing-name is impossible in normal use.
+    backup_count, is_local}`. Name comes from the Live — we never had a name without a Live, so
+    missing-name is impossible in normal use. A Local character has no
+    Live; its name comes from the registry.
 
     Since the rename to name-keyed folders, the directory name is no
     longer the character_id. We pull `id` out of live.json, and fall
@@ -509,6 +597,17 @@ def list_archived_characters() -> list[dict[str, Any]]:
         # Identify the character_id for this folder. Prefer the
         # registry (authoritative); fall back to live.json's id; final
         # fallback is the folder name itself (legacy unmigrated case).
+        if is_local(entry.name):
+            out.append(
+                {
+                    "id": entry.name,
+                    "name": (load_registry().get(entry.name) or {}).get("name") or entry.name,
+                    "last_pulled_at": None,
+                    "backup_count": _count_backups(entry),
+                    "is_local": True,
+                }
+            )
+            continue
         live_path = entry / LIVE_FILENAME
         if not live_path.exists():
             continue
@@ -529,21 +628,13 @@ def list_archived_characters() -> list[dict[str, Any]]:
         name = (
             char.get("name") if isinstance(char, dict) else None
         ) or live.get("name")
-        zip_dir = character_dir(cid) / BACKUPS_DIRNAME
-        if zip_dir.exists():
-            backup_count = sum(
-                1
-                for child in zip_dir.iterdir()
-                if child.is_file() and child.suffix.lower() == ".zip"
-            )
-        else:
-            backup_count = 0
         out.append(
             {
                 "id": cid,
                 "name": name,
                 "last_pulled_at": live.get("fetched_at"),
-                "backup_count": backup_count,
+                "backup_count": _count_backups(character_dir(cid)),
+                "is_local": False,
             }
         )
     out.sort(key=lambda r: (r["name"] or "").lower())
@@ -564,6 +655,8 @@ def merge_roster(
                           (`default_character_id`)
         - `has_archive` — has a Live snapshot on disk
         - `has_logs`    — has F-Chat log directories under FCHAT_DATA_DIR
+        - `is_local`    — a Local character: only in the app, never with
+                          a Live or Logs, whatever a Log folder is called
 
     `id` is the F-list character_id when we know it (account or archive
     lookup); `null` for log-only characters whose F-list id is unknown.
@@ -585,6 +678,7 @@ def merge_roster(
             "is_default": False,
             "has_archive": False,
             "has_logs": False,
+            "is_local": False,
             "last_pulled_at": None,
             "backup_count": 0,
         }
@@ -632,7 +726,8 @@ def merge_roster(
             continue
         cid = a.get("id")
         row = _upsert_by_id(name, cid) if cid is not None else _upsert_by_name(name)
-        row["has_archive"] = True
+        row["has_archive"] = not a["is_local"]
+        row["is_local"] = a["is_local"]
         row["last_pulled_at"] = a["last_pulled_at"]
         row["backup_count"] = a["backup_count"]
 
@@ -644,6 +739,8 @@ def merge_roster(
         # first id-keyed row deterministically.
         id_name_index: dict[str, dict[str, Any]] = {}
         for row in by_id.values():
+            if row["is_local"]:
+                continue
             key = (row["name"] or "").strip().lower()
             id_name_index.setdefault(key, row)
         for name in log_characters:

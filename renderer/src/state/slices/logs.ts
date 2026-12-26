@@ -5,6 +5,7 @@
 // sidecar and never reaches the Workbench: picking a character for both
 // the Logs and the profile editor is the Workbench's selectCharacter.
 
+import { isLocalCharacter } from '../../lib/localCharacter'
 import { api, errorDetail, type CharacterEntry, type LogMessage, type PartnerEntry } from '../../lib/api'
 import type { SliceCreator } from './slice'
 
@@ -117,7 +118,10 @@ export const createLogsSlice: SliceCreator<LogsSlice> = (set, get) => ({
       set({
         characters,
         charactersStatus: 'ready',
-        activeCharacter: get().activeCharacter ?? characters[0]?.name ?? null
+        // A Local character is open without a name to filter Logs by.
+        activeCharacter:
+          get().activeCharacter ??
+          (isLocalCharacter(get().flistActiveCharacterId) ? null : (characters[0]?.name ?? null))
       })
     } catch (err) {
       set({

@@ -87,6 +87,7 @@ export type FlistSessionStatus = Pick<Schema<'FlistSession'>, 'active'> &
 export type FlistPullStatus = Schema<'PullStatus'>
 
 export type FlistRosterEntry = Schema<'RosterEntry'>
+export type TrashedLocalCharacter = Schema<'TrashedLocalCharacter'>
 
 /** A Backup as the Backup list shows it: its origin (`source`,
  *  `occasion`; `kind` is the older one the extension sorts by),
@@ -803,6 +804,28 @@ export const api = {
       path: { character_id: cid(characterId) },
       body: { filename }
     }),
+  /** Load: replace this character's Workbench with a copy of another
+   *  one's. The Workbench is kept as a Backup first, as on a Restore. */
+  flistWorkbenchLoadCharacter: (characterId: string | number, sourceId: string) =>
+    post('/flist/character/{character_id}/workbench/load-character', {
+      path: { character_id: cid(characterId) },
+      body: { source_id: sourceId }
+    }),
+  localCharacterCreate: (name: string, copyFrom: string | null) =>
+    post('/local-characters', { body: { name, copy_from: copyFrom } }),
+  localCharacterRename: (characterId: string, name: string) =>
+    patch('/local-characters/{character_id}', {
+      path: { character_id: characterId },
+      body: { name }
+    }),
+  /** Move a Local character, with everything it has, to the Trash. */
+  localCharacterTrash: (characterId: string) =>
+    del('/local-characters/{character_id}', { path: { character_id: characterId } }),
+  localCharactersTrashList: () => get('/local-characters/trash'),
+  localCharactersPutBack: (ids: string[]) =>
+    post('/local-characters/trash/put-back', { body: { ids } }),
+  localCharactersPurge: (ids: string[]) =>
+    post('/local-characters/trash/purge', { body: { ids } }),
   flistAvatarUrl: (name: string) => `${base()}/flist/avatar/${encodeURIComponent(name)}`,
   flistImageUrl: (characterId: string | number, filename: string) =>
     `${base()}/flist/character/${encodeURIComponent(String(characterId))}/images/${encodeURIComponent(filename)}`,

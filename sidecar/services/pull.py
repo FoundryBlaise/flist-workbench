@@ -38,9 +38,10 @@ import archive_errors
 import archive_images
 import archive_live
 import archive_registry
+import archive_workbench
 import flist_activity
 import flist_api
-from refusals import INTERNAL_ERROR, CharacterBusy, JobNotFound
+from refusals import INTERNAL_ERROR, CharacterBusy, JobNotFound, LocalCharacter
 
 from . import events, image_trash, jobs, sse
 
@@ -96,7 +97,9 @@ def resource_for_name(name: str) -> str:
         ) and entry.get("id") is not None:
             return resource(entry["id"])
     for cid, entry in archive_registry.load_registry().items():
-        if archive_registry.same_character_name(entry.get("name"), name):
+        if not archive_registry.is_local(cid) and archive_registry.same_character_name(
+            entry.get("name"), name
+        ):
             return resource(cid)
     return resource(f"name:{name.strip().lower()}")
 
@@ -116,8 +119,10 @@ EVENTS = (TICKET, FETCHING, IMAGES, IMAGE, jobs.DONE, jobs.ERROR)
 
 def start(name: str) -> jobs.Job:
     """Start a Pull of `name` as a job. Raises `CharacterBusy` while
-    another job holds the character."""
+    another job holds the character, and `LocalCharacter` for a Local
+    one."""
     name = name.strip()
+    _refuse_local(name)
 
     async def work() -> AsyncIterator[tuple[str, dict[str, Any]]]:
         async for item in run(name):
@@ -132,6 +137,22 @@ def start(name: str) -> jobs.Job:
         progress={"stage": "queued"},
         observe=_observe,
     )
+
+
+def _refuse_local(name: str) -> None:
+    """A name only a Local character has names nothing on F-list. One
+    that is on the account too means the F-list character: pulling it
+    makes the Local one give way (`archive_registry.give_way`)."""
+    for entry in flist_api.ticket_store().characters():
+        if isinstance(entry, dict) and archive_registry.same_character_name(
+            entry.get("name"), name
+        ):
+            return
+    for cid, entry in archive_registry.load_registry().items():
+        if archive_registry.is_local(cid) and (
+            cid == name or archive_registry.same_character_name(entry.get("name"), name)
+        ):
+            raise LocalCharacter()
 
 
 def start_when_free(name: str, *, delay: float) -> None:
@@ -256,6 +277,11 @@ def _seal(cid: str, images: list[dict[str, str]], started_at: int) -> None:
         archive_images.repair_gallery(cid)
     except Exception as exc:  # noqa: BLE001 — never fail a pull
         print(f"gallery repair after pull failed: {exc}", file=sys.stderr)
+
+    try:
+        archive_workbench.take_tabs_from_live(cid)
+    except Exception as exc:  # noqa: BLE001 — never fail a pull
+        print(f"taking Gallery tabs from Live failed: {exc}", file=sys.stderr)
 
     # Seal the manifest: finished_at marks the loop ran to completion
     # (success or with per-image failures). The absence of this write

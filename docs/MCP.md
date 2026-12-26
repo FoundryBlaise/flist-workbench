@@ -176,6 +176,20 @@ says what an Upload would change. `set_description` and
 end up less than half as long as it was, so a model cannot blank one
 by accident, with either.
 
+**Local characters** — `create_local_character` makes a character that
+exists only in the app; every editing tool works on it, and
+`load_character_into_workbench` copies its profile into another
+character's Workbench. It has no Live, no Pull and no Logs, so what needs
+one answers `no_live` or `local_character`. Renaming and deleting one is
+done in the app window.
+
+**Gallery tabs** — `list_images` shows them, `set_gallery_tabs` sets the
+whole list, `move_images_to_gallery_tab` sorts images into them. New tabs
+are empty; the images of a gallery that had none stay in a tab
+"Gallery". While
+they are unknown (a Workbench from before the app kept them), an Upload
+leaves the ones on F-list alone.
+
 **Images from elsewhere** — `import_images` copies files from folders
 you cleared under Settings → Security into a character's Pool, and can
 swap each one into the place of an existing gallery image
@@ -383,7 +397,7 @@ window gets for the same situation:
 | `image_not_found` | no image with that id where the tool looked (`list_trash` shows what the Trash holds) |
 | `etag_mismatch` | the Workbench changed since it was read (`put_workbench_payload` with an old `if_match`); details carry the `current_etag` |
 | `confirm_required` | a destructive tool, or `set_description` or `edit_description` cutting the description below half its length; ask the user, then pass `confirm=true` |
-| `workbench_not_kept` | replacing the Workbench (a Restore, or `put_workbench_payload`) needs a Backup of it first, and that Backup could not be written, so nothing was replaced |
+| `workbench_not_kept` | replacing the Workbench (a Restore, a Load, or `put_workbench_payload`) needs a Backup of it first, and that Backup could not be written, so nothing was replaced |
 | `backup_too_old` | the Backup comes from before the app stored a loadable profile in it; it can only be downloaded |
 | `window_not_running` | `render_profile_image` needs the app window open |
 | `log_character_not_found` | no F-Chat Logs for that character — the error lists the ones that exist |
@@ -413,7 +427,7 @@ switch is off, which is the default: tools marked *Log text, opt-in*
 appear only once you turn it on. A test compares these tables with the
 server, so they cannot drift from it.
 
-### `/mcp`: 66 tools (62 while Log text is off)
+### `/mcp`: 70 tools (66 while Log text is off)
 
 | Tool | What it does |
 |---|---|
@@ -445,7 +459,9 @@ server, so they cannot drift from it.
 | `put_back_custom_kink` | Put back a custom kink delete_custom_kink removed. |
 | `reorder_custom_kinks` | Set the order of the custom kinks. |
 | `set_image_description` | Set the caption under a gallery image. |
-| `reorder_images` | Set the order of the gallery. |
+| `reorder_images` | Set the order of the gallery, inside each Gallery tab. |
+| `set_gallery_tabs` | Create, rename, reorder and delete Gallery tabs; no image is lost. |
+| `move_images_to_gallery_tab` | Move images on the profile into a Gallery tab. |
 | `add_image` | Put an image from the Pool onto the gallery. |
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
@@ -455,6 +471,8 @@ server, so they cannot drift from it.
 | `create_backup` | Keep a Backup of the Workbench. |
 | `list_backups` | The character's Backups, newest first. |
 | `load_backup_into_workbench` | Restore: load a Backup into the Workbench, keeping a Backup of what it held. Needs `confirm=true`. |
+| `create_local_character` | Make a Local character, which exists only in the app: empty, or a copy of another character's Workbench. |
+| `load_character_into_workbench` | Load another character's whole Workbench into this one, keeping a Backup of what it held. Needs `confirm=true`. |
 | `backup_all_characters` | Pull every character on the account and keep each Live as a Backup. A job. |
 | `export_upload_zip` | Save the Workbench as the ZIP the user uploads to F-list. |
 | `get_workbench_payload` | The Workbench's raw payload and its `etag`. |
@@ -484,7 +502,7 @@ server, so they cannot drift from it.
 | `get_job` | Progress and result of a job started with `wait=false`. |
 | `cancel_job` | Stop a running job; what it already wrote stays. |
 
-### `/mcp/character`: 47 tools
+### `/mcp/character`: 51 tools
 
 | Tool | What it does |
 |---|---|
@@ -516,7 +534,9 @@ server, so they cannot drift from it.
 | `put_back_custom_kink` | Put back a custom kink delete_custom_kink removed. |
 | `reorder_custom_kinks` | Set the order of the custom kinks. |
 | `set_image_description` | Set the caption under a gallery image. |
-| `reorder_images` | Set the order of the gallery. |
+| `reorder_images` | Set the order of the gallery, inside each Gallery tab. |
+| `set_gallery_tabs` | Create, rename, reorder and delete Gallery tabs; no image is lost. |
+| `move_images_to_gallery_tab` | Move images on the profile into a Gallery tab. |
 | `add_image` | Put an image from the Pool onto the gallery. |
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
@@ -526,6 +546,8 @@ server, so they cannot drift from it.
 | `create_backup` | Keep a Backup of the Workbench. |
 | `list_backups` | The character's Backups, newest first. |
 | `load_backup_into_workbench` | Restore: load a Backup into the Workbench, keeping a Backup of what it held. Needs `confirm=true`. |
+| `create_local_character` | Make a Local character, which exists only in the app: empty, or a copy of another character's Workbench. |
+| `load_character_into_workbench` | Load another character's whole Workbench into this one, keeping a Backup of what it held. Needs `confirm=true`. |
 | `backup_all_characters` | Pull every character on the account and keep each Live as a Backup. A job. |
 | `export_upload_zip` | Save the Workbench as the ZIP the user uploads to F-list. |
 | `pull_character` | Pull: fetch a character's profile and images from F-list into its Live. A job. |

@@ -17,7 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import profile_fields
+import gallery_tabs
+
+from . import payload_ops, profile_fields
 
 
 @dataclass
@@ -227,24 +229,13 @@ def _compare_custom_kinks(
                 )
 
 
-def _gallery_ids(payload: dict[str, Any]) -> list[str]:
-    raw = payload.get("images")
-    if not isinstance(raw, list):
-        return []
-    return [
-        str(row.get("image_id"))
-        for row in raw
-        if isinstance(row, dict) and row.get("image_id") is not None
-    ]
-
-
 def _compare_images(
     before: dict[str, Any], after: dict[str, Any], diff: Diff
 ) -> None:
-    old = _gallery_ids(before)
-    new = _gallery_ids(after)
-    if old == new:
-        return
+    old_rows = payload_ops.gallery(before)
+    new_rows = payload_ops.gallery(after)
+    old = [r["image_id"] for r in old_rows]
+    new = [r["image_id"] for r in new_rows]
     added = [i for i in new if i not in old]
     removed = [i for i in old if i not in new]
     out: dict[str, Any] = {}
@@ -252,13 +243,95 @@ def _compare_images(
         out["added"] = added
     if removed:
         out["removed"] = removed
+
+    old_tabs = gallery_tabs.tabs_of(before)
+    new_tabs = gallery_tabs.tabs_of(after)
+    moved: set[str] = set()
+    if old_tabs is not None and new_tabs is not None:
+        tabs, moved = _compare_tabs(old_rows, new_rows, old_tabs, new_tabs)
+        if tabs:
+            out["gallery_tabs"] = tabs
+    elif old_tabs or new_tabs:
+        # One side never knew its tabs: nothing to compare, and not a
+        # change anybody made.
+        out["gallery_tabs"] = {
+            "unknown_in": "before" if old_tabs is None else "after"
+        }
+
     if not added and not removed:
-        # Same images, different order — worth saying explicitly,
-        # because the profile page renders in this order.
-        out["reordered"] = True
-        out["order_before"] = old
-        out["order_after"] = new
+        # Same images, different order: worth saying explicitly, because
+        # the profile page renders in this order. An image that went to
+        # another tab, and the order of the tabs, are changes of their own.
+        by_tab = bool(old_tabs and new_tabs)
+        old_order = _order_within_tabs(old_rows, moved) if by_tab else old
+        new_order = _order_within_tabs(new_rows, moved) if by_tab else new
+        if old_order != new_order:
+            out["reordered"] = True
+            out["order_before"] = old
+            out["order_after"] = new
     diff.images = out
+
+
+def _order_within_tabs(rows: list[dict[str, Any]], moved: set[str]) -> list[list[str]]:
+    """The image ids tab by tab, without the moved ones, in an order that
+    does not depend on where the tabs themselves are."""
+    groups: dict[Any, list[str]] = {}
+    for row in rows:
+        if row["image_id"] not in moved:
+            groups.setdefault(row.get("gallery_id"), []).append(row["image_id"])
+    return sorted(groups.values(), key=lambda ids: min(ids))
+
+
+def _compare_tabs(
+    old_rows: list[dict[str, Any]],
+    new_rows: list[dict[str, Any]],
+    old_tabs: list[dict[str, str]],
+    new_tabs: list[dict[str, str]],
+) -> tuple[dict[str, Any], set[str]]:
+    """What changed about the Gallery tabs, and the images that went from
+    one to another."""
+    pairs = gallery_tabs.match_tabs(old_tabs, new_tabs)
+    old_names = {t["gallery_id"]: t["name"] for t in old_tabs}
+    new_names = {t["gallery_id"]: t["name"] for t in new_tabs}
+    out: dict[str, Any] = {}
+    kept = set(pairs.values())
+    if added := [t["name"] for t in new_tabs if t["gallery_id"] not in kept]:
+        out["added"] = added
+    if removed := [t["name"] for t in old_tabs if t["gallery_id"] not in pairs]:
+        out["removed"] = removed
+    if renamed := [
+        {"before": old_names[a], "after": new_names[b]}
+        for a, b in pairs.items()
+        if old_names[a] != new_names[b]
+    ]:
+        out["renamed"] = renamed
+    order_before = [pairs[t["gallery_id"]] for t in old_tabs if t["gallery_id"] in pairs]
+    order_after = [t["gallery_id"] for t in new_tabs if t["gallery_id"] in kept]
+    if order_before != order_after:
+        out["order_before"] = [t["name"] for t in old_tabs]
+        out["order_after"] = [t["name"] for t in new_tabs]
+
+    # Between tabs only: turning tabs on or off moves every image, which
+    # the added or removed tabs already say.
+    moved: set[str] = set()
+    if old_tabs and new_tabs:
+        was = {r["image_id"]: r["gallery_id"] for r in old_rows}
+        rows = []
+        for row in new_rows:
+            before_id = was.get(row["image_id"])
+            if before_id is None or pairs.get(before_id) == row["gallery_id"]:
+                continue
+            moved.add(row["image_id"])
+            rows.append(
+                {
+                    "image_id": row["image_id"],
+                    "from": old_names[before_id],
+                    "to": new_names[row["gallery_id"]],
+                }
+            )
+        if rows:
+            out["moved_images"] = rows
+    return out, moved
 
 
 def _compare_settings(

@@ -25,8 +25,8 @@ class InvalidCharacterId(Refusal, ValueError):
 class CharacterNotFound(Refusal, LookupError):
     """A safe id the archive holds no character for.
 
-    Only a Pull brings a character into the archive (see
-    `archive_registry.create_character_dir`); everything else finds
+    Only a Pull, or making a Local character, brings one into the archive
+    (see `archive_registry.create_character_dir`); everything else finds
     one, and an id it cannot find is this, not a fresh empty folder.
     The id is not echoed back.
     """
@@ -52,6 +52,12 @@ class NoLive(Refusal, LookupError):
 
     status = 404
     code = "no_live"
+
+
+class LocalHasNoLive(NoLive):
+    """The same for a Local character, which can never be pulled."""
+
+    fixed_message = "This is a Local character: it exists only in the app, so it has no Live."
 
 
 class NoWorkbench(Refusal, LookupError):

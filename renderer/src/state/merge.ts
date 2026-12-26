@@ -16,6 +16,8 @@
 //                       hold; a kink added or removed is its own field.
 //   images.<id>         one gallery image: being on the gallery, and its
 //                       caption.
+//   image_tab.<id>      the Gallery tab one image is in.
+//   galleries           the Gallery tabs: which, their names and order.
 //   images#order        the order of the gallery images all three hold.
 //   <key>               any other top-level key (settings, inlines…).
 //
@@ -27,6 +29,7 @@
 // Pure: no store import.
 
 import { galleryRows, isDeepEqual, type WorkingPayload } from './flist'
+import { arrangeGallery, galleryTabs } from './gallery'
 
 export type MergeSide = 'mine' | 'theirs'
 
@@ -39,6 +42,8 @@ export interface MergeResult {
 
 export const GALLERY_ORDER = 'images#order'
 export const CUSTOM_KINK_ORDER = 'custom_kinks#order'
+/** The key part of a field that says which Gallery tab an image is in. */
+export const IMAGE_TAB = 'image_tab'
 
 /** A field key's parts: the payload key it sits under, and the member's
  *  id for a field inside a keyed container or the gallery
@@ -84,7 +89,9 @@ function fieldsOf(payload: WorkingPayload | null): Fields {
       for (const row of galleryRows(payload)) {
         const rest: Record<string, unknown> = { ...row }
         delete rest.sort_order
+        delete rest.gallery_id
         out.set(`images.${row.image_id}`, rest)
+        if (row.gallery_id !== undefined) out.set(`${IMAGE_TAB}.${row.image_id}`, row.gallery_id)
       }
     } else {
       out.set(key, value)
@@ -181,6 +188,7 @@ export function mergeWorkbench(
   for (const [key, value] of merged) {
     if (value === undefined || key === GALLERY_ORDER || key === CUSTOM_KINK_ORDER) continue
     const { top, id } = splitField(key)
+    if (top === IMAGE_TAB) continue
     if (top === 'images') {
       if (id === null) payload.images = []
       continue
@@ -216,10 +224,23 @@ export function mergeWorkbench(
         ids
       )
     )
-    payload.images = ids.map((id, i) => ({
-      ...(merged.get(`images.${id}`) as Record<string, unknown>),
+    const rows = ids.map((id, i) => ({
+      ...(merged.get(`images.${id}`) as { image_id: string; description: string }),
       sort_order: like?.find((r) => r.image_id === id)?.sort_order ?? i
     }))
+    // The tabs decide the final order, and an image whose tab one side
+    // deleted goes into the first.
+    const tabs = galleryTabs(payload)
+    payload.images = tabs
+      ? arrangeGallery(
+          rows.map((row) => {
+            const key = `${IMAGE_TAB}.${row.image_id}`
+            const tab = merged.get(key) ?? t.get(key) ?? m.get(key) ?? null
+            return { ...row, gallery_id: tab as string | null }
+          }),
+          tabs
+        )
+      : rows
   }
 
   // The custom kinks' order, kept only when a side keeps one.
@@ -253,11 +274,16 @@ export function mergeWorkbench(
 }
 
 /** One side's value of a merge field, for showing it: a gallery's or
- *  the custom kinks' whole order for the order fields, undefined for a
+ *  the custom kinks' whole order for the order fields, names for the
+ *  Gallery tabs, undefined for a
  *  field the side does not have. */
 export function fieldValue(payload: WorkingPayload, key: string): unknown {
   if (key === GALLERY_ORDER) return galleryRows(payload).map((r) => r.image_id)
   if (key === CUSTOM_KINK_ORDER) return customKinkOrderOf(payload)
+  if (key === 'galleries') return galleryTabs(payload)?.map((tab) => tab.name)
   const value = fieldsOf(payload).get(key)
+  if (splitField(key).top === IMAGE_TAB) {
+    return galleryTabs(payload)?.find((tab) => tab.gallery_id === value)?.name
+  }
   return value === PRESENT ? undefined : value
 }

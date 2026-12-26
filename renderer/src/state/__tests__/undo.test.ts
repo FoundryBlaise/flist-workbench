@@ -216,7 +216,7 @@ describe('Images tab', () => {
     seed(CID, { images: gallery })
     fake.on(SAVE, json({ etag: 'e1' }))
     useStore.getState().flistMoveImageToPool(CID, 'a')
-    expect(slotOf().payload.images).toEqual([gallery[1]])
+    expect(slotOf().payload.images).toEqual([{ ...gallery[1], sort_order: 0 }])
     useStore.getState().flistUndo(CID)
     expect(slotOf().payload.images).toEqual(gallery)
     await vi.advanceTimersByTimeAsync(AUTOSAVE_MS)

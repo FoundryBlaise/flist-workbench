@@ -19,9 +19,12 @@ from pydantic import BaseModel
 
 import archive_backups
 import archive_images
+import archive_load
 import archive_workbench
 import backup_origin
 import bbcode_rules
+import gallery_tabs
+from services import local_characters
 
 from ._context import (
     ResolvedCharacter,
@@ -169,6 +172,65 @@ def load_backup_into_workbench(
         "character": target.name,
         "loaded": backup,
         "kept_as": kept,
+    }
+
+
+@tool(tags=TAG_CHARACTER, title="Create a Local character")
+def create_local_character(name: str, copy_from: str | None = None) -> dict[str, Any]:
+    """Make a Local character: one that exists only in the app, for
+    working on a profile before it is on F-list.
+
+    It starts empty, or with `copy_from` as a copy of the Workbench of
+    one of the user's characters; it is never linked to that one. Every
+    editing tool works on it. The user creates the character on F-list
+    themselves; after a pull_character, load_character_into_workbench
+    brings this profile over. `name` must be free among the user's
+    characters.
+    """
+    source = resolve_character(copy_from) if copy_from is not None else None
+    made = local_characters.create(name, source.id if source else None)
+    audit("create_local_character", character=made["name"])
+    return {"character": made["name"], "id": made["id"], "is_local": True}
+
+
+@tool(
+    tags=TAG_CHARACTER,
+    title="Load a character into the Workbench",
+    destructive=True,
+    warning=(
+        "Loading a character replaces everything currently in the "
+        "Workbench; the Workbench is saved as a Backup first."
+    ),
+)
+def load_character_into_workbench(
+    character: str, source_character: str, confirm: bool = False
+) -> dict[str, Any]:
+    """Load: replace a character's Workbench with a copy of the whole
+    Workbench of `source_character`, another of the user's characters.
+
+    `character` keeps its name and id; `source_character` is not changed.
+    The Workbench this replaces is saved as a Backup first (occasion
+    `before-load`), named in `kept_as`; if that cannot be written, nothing
+    is replaced. Images are copied; `images_missing` are ids the source
+    has no file for, which are left out. Needs `confirm=true`.
+    """
+    target = resolve_character(character)
+    source = resolve_character(source_character)
+    done = archive_load.load_character(target.id, source.id)
+    kept = _kept_as(done.replaced)
+    audit(
+        "load_character_into_workbench",
+        character=target.name,
+        source=source.name,
+        kept_as=kept,
+    )
+    return {
+        "character": target.name,
+        "loaded": source.name,
+        "kept_as": kept,
+        "images_copied": done.images_copied,
+        "images_recognised": done.images_recognised,
+        "images_missing": done.images_missing,
     }
 
 
@@ -739,7 +801,9 @@ def reorder_images(
 ) -> dict[str, Any]:
     """Set the order images appear in on the profile.
 
-    Every image currently on the profile has to appear exactly once.
+    Every image currently on the profile has to appear exactly once. With
+    Gallery tabs, this orders the images inside each tab; `order` in the
+    result runs tab by tab. move_images_to_gallery_tab moves between tabs.
     """
     from services import payload_ops
 
@@ -763,14 +827,90 @@ def reorder_images(
                 + ", ".join(sorted(missing))
             )
         by_id = {r["image_id"]: r for r in rows}
-        return payload_ops.EditResult(
-            etag="",
-            changed=payload_ops.set_gallery(payload, [by_id[i] for i in wanted]),
-        )
+        changed = payload_ops.set_gallery(payload, [by_id[i] for i in wanted])
+        order = [r["image_id"] for r in payload_ops.gallery(payload)]
+        return payload_ops.EditResult(etag="", changed=changed, detail={"order": order})
 
-    _apply(target, mutate)
+    result = _apply(target, mutate)
     audit("reorder_images", character=target.name)
-    return {"character": target.name, "order": wanted}
+    return {"character": target.name, "order": result.detail["order"]}
+
+
+class GalleryTabEntry(BaseModel):
+    """One Gallery tab for `set_gallery_tabs`."""
+
+    name: str
+    gallery_id: str | None = None
+
+
+@tool(tags=TAG_CHARACTER, title="Set the Gallery tabs")
+def set_gallery_tabs(
+    character: str,
+    tabs: list[GalleryTabEntry],
+    move_images_to: str | None = None,
+) -> dict[str, Any]:
+    """Create, rename, reorder and delete Gallery tabs in one go: `tabs` is
+    the whole list as it should be, in order. Give each existing tab its
+    `gallery_id` from list_images; an entry without one is a new tab. A
+    tab left out is deleted, its images stay on the profile and go to
+    `move_images_to`, a listed tab's gallery_id or, for a new one, its
+    name. New tabs are empty: in a gallery that had none, the images stay
+    in a tab "Gallery", added first, unless `move_images_to` names another.
+    An empty list turns tabs off. At most 10 tabs, names up to 40 characters.
+
+    When the tabs are unknown (`gallery_tabs` is null in list_images),
+    pull first: otherwise an Upload replaces the tabs the profile may
+    have on F-list.
+    """
+    from services import payload_ops
+
+    wanted = [(tab.gallery_id, tab.name) for tab in tabs]
+    return _edit_tabs(
+        "set_gallery_tabs",
+        character,
+        lambda p: payload_ops.EditResult(
+            etag="", changed=payload_ops.set_tabs(p, wanted, move_images_to)
+        ),
+    )
+
+
+@tool(tags=TAG_CHARACTER, title="Move images to a Gallery tab")
+def move_images_to_gallery_tab(
+    character: str, image_ids: list[str], gallery_id: str
+) -> dict[str, Any]:
+    """Move images on the profile to the end of a Gallery tab, in the
+    order given."""
+    from services import payload_ops
+
+    return _edit_tabs(
+        "move_images_to_gallery_tab",
+        character,
+        lambda p: payload_ops.EditResult(
+            etag="", changed=payload_ops.move_to_tab(p, image_ids, gallery_id)
+        ),
+    )
+
+
+def _edit_tabs(name: str, character: str, mutate) -> dict[str, Any]:  # noqa: ANN001
+    """One Gallery tab edit, answered with the tabs as they are now and
+    how many images each holds."""
+    from services import payload_ops
+
+    target = _writable(character)
+    tabs: list[dict[str, Any]] = []
+
+    def edit(payload: dict[str, Any]) -> payload_ops.EditResult:
+        result = mutate(payload)
+        rows = payload_ops.gallery(payload)
+        tabs[:] = [
+            {**tab, "images": sum(r["gallery_id"] == tab["gallery_id"] for r in rows)}
+            for tab in gallery_tabs.tabs_of(payload) or []
+        ]
+        return result
+
+    _apply(target, edit)
+    audit(name, character=target.name)
+    return {"character": target.name, "gallery_tabs": tabs}
 
 
 @tool(tags=TAG_CHARACTER, title="Remove an image from the profile")
@@ -931,9 +1071,11 @@ def add_image(
     character: str,
     image_id: str,
     description: str = "",
+    gallery_id: str | None = None,
 ) -> dict[str, Any]:
     """Add an image that is already in the character's image folder to
-    the profile gallery, at the end.
+    the profile gallery, at the end. With Gallery tabs, `gallery_id`
+    names the tab; the first one is the default.
 
     `list_images` shows what is available under `not_on_profile`.
     """
@@ -964,9 +1106,10 @@ def add_image(
                 "sort_order": len(rows),
             }
         )
-        return payload_ops.EditResult(
-            etag="", changed=payload_ops.set_gallery(payload, rows)
-        )
+        changed = payload_ops.set_gallery(payload, rows)
+        if gallery_id is not None:
+            changed = payload_ops.move_to_tab(payload, [str(image_id)], gallery_id)
+        return payload_ops.EditResult(etag="", changed=changed)
 
     _apply(target, mutate)
     audit("add_image", character=target.name, image_id=image_id)
@@ -1091,9 +1234,9 @@ def _import_batch(
                         else rows[slot]["description"]
                     )
                     rows[slot] = {
+                        **rows[slot],
                         "image_id": new_id,
                         "description": description,
-                        "sort_order": rows[slot]["sort_order"],
                     }
                     replaced[index] = old_id
                 elif add_to_gallery and not any(r["image_id"] == new_id for r in rows):

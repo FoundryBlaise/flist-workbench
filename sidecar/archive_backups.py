@@ -18,9 +18,10 @@ import archive_images
 import archive_live
 import archive_registry
 import archive_workbench
+import gallery_tabs
 import atomic_write
 import backup_origin
-from archive_errors import NoLive, WorkbenchConflict, WorkbenchNotKept
+from archive_errors import WorkbenchConflict, WorkbenchNotKept
 from refusals import (
     BackupHoldsNoProfile,
     BackupNotFound,
@@ -257,6 +258,9 @@ def _live_to_zip_payload(live: dict[str, Any]) -> dict[str, Any]:
             row.setdefault("position", index)
             gallery.append(row)
     out["images"] = gallery
+    if "galleries" in live:
+        out["galleries"] = live["galleries"]
+    gallery_tabs.normalise(out)
     return out
 
 
@@ -468,7 +472,7 @@ def save_zip_backup(
     last Pull) or `workbench` (the user's edits; a Workbench not created
     yet holds what Live seeds it with). `occasion` is why it was made:
     `manual`, `before-upload`, `before-restore`, `before-replace`,
-    `migration` or `backup-all` (see `backup_origin`). Both go into the ZIP's
+    `before-load`, `migration` or `backup-all` (see `backup_origin`). Both go into the ZIP's
     `backup-meta.json`, together with the older `kind` the extension
     sorts by — the occasion's own unless `kind` is given.
 
@@ -529,7 +533,7 @@ def save_zip_backup(
     # handles that.
     avatar_path: Path | None = None
     char = working.get("character")
-    if isinstance(char, dict):
+    if isinstance(char, dict) and not archive_registry.is_local(character_id):
         nm = char.get("name")
         if isinstance(nm, str) and nm:
             candidate_avatar = archive_images.avatar_path_for(nm)
@@ -634,7 +638,7 @@ def replace_workbench(
     payload = archive_workbench.checked_payload(payload)
     current = archive_workbench.read_workbench(character_id, create=True)
     if current is None:
-        raise NoLive("no Live to make a Workbench from")
+        raise archive_live.no_live(character_id, "no Live to make a Workbench from")
     if expected_etag is not None and expected_etag != current.etag:
         raise WorkbenchConflict(
             "etag_mismatch",
@@ -667,7 +671,7 @@ def reset_workbench_to_live(character_id: int | str) -> WorkbenchReplaced:
     """
     live = archive_live.read_live(character_id)
     if live is None:
-        raise NoLive("no Live to reset the Workbench to")
+        raise archive_live.no_live(character_id, "no Live to reset the Workbench to")
     return replace_workbench(character_id, archive_workbench._seed_payload_from_live(live))
 
 

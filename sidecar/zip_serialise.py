@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import backup_origin
+import gallery_tabs
 
 
 # Working.json settings -> userscript-export settings rename map.
@@ -82,6 +83,7 @@ def to_zip_character_json(
         "customKinks": _reshape_custom_kinks(working_payload),
         "images": _reshape_images(
             working_payload.get("images"),
+            tabs=gallery_tabs.tabs_of(working_payload),
             image_extensions=image_extensions,
         ),
         "inlines": _reshape_inlines(working_payload.get("inlines")),
@@ -359,6 +361,7 @@ def _reshape_custom_kinks(payload: dict[str, Any]) -> list[dict[str, Any]]:
 def _reshape_images(
     images: Any,
     *,
+    tabs: list[dict[str, str]] | None = None,
     image_extensions: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Working `images` is `[{image_id, description, sort_order}]`. The
@@ -366,6 +369,10 @@ def _reshape_images(
     `image_extensions` (built by walking `<char>/images/`). Entries are
     emitted in sort_order; positions are renumbered 0..n-1 in that
     order so the userscript's display matches the user's curation.
+
+    `galleries` and each entry's `gallery_id` are there only when the
+    Gallery tabs are known: left out, they tell the extension to leave
+    the tabs on F-list alone (ADR 0006).
     """
     out_list: list[dict[str, Any]] = []
     missing_ids: list[str] = []
@@ -407,18 +414,22 @@ def _reshape_images(
                     "image_id": str(image_id),
                     "ext": ext,
                     "description": _as_str(entry.get("description")),
+                    "gallery_id": entry.get("gallery_id"),
                 }
             )
         ordered.sort(key=lambda r: r["_sort"])
+        ordered = gallery_tabs.arrange(ordered, tabs)
         for position, row in enumerate(ordered):
             out_list.append(
                 {
                     "position": position,
                     "filename": f"images/{row['image_id']}.{row['ext']}",
                     "description": row["description"],
+                    **({"gallery_id": row["gallery_id"]} if tabs is not None else {}),
                 }
             )
     return {
+        **({"galleries": tabs} if tabs is not None else {}),
         "list": out_list,
         # Gallery rows with no bytes behind them. A consumer seeing a
         # non-empty list here knows the backup is a partial view of the

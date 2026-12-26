@@ -1,4 +1,5 @@
 import type { FlistZipBackupEntry } from '../lib/api'
+import { isLocalCharacter } from '../lib/localCharacter'
 import { formatBackupOrigin } from '../lib/backupOrigin'
 
 /** One entry of the Diff tab's picker: what the Workbench can be
@@ -31,7 +32,10 @@ export function selectDiffSources(s: DiffSourcesState, characterId: string): Dif
   const archive = s.flistArchive[characterId]
   const backups = archive?.zipBackups ?? []
   return [
-    { kind: 'live', lastPullAt: archive?.lastPullAt ?? null },
+    // A Local character has no Live to compare with.
+    ...(isLocalCharacter(characterId)
+      ? []
+      : [{ kind: 'live' as const, lastPullAt: archive?.lastPullAt ?? null }]),
     // A Backup that holds no profile (the one the move to one Workbench
     // made of older files) has nothing in it to compare.
     ...backups.filter((b) => b.holds_profile).map(

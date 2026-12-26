@@ -26,7 +26,13 @@ router = APIRouter()
 
 BackupSource = Literal["live", "workbench"]
 BackupOccasion = Literal[
-    "manual", "before-upload", "before-restore", "before-replace", "migration", "backup-all"
+    "manual",
+    "before-upload",
+    "before-restore",
+    "before-replace",
+    "before-load",
+    "migration",
+    "backup-all",
 ]
 
 

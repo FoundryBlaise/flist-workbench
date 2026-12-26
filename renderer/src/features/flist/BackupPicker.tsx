@@ -36,7 +36,10 @@ export function BackupPicker({ characterId }: { characterId: string }) {
     () => selectDiffSources({ flistArchive: { [characterId]: archive } }, characterId),
     [archive, characterId]
   )
-  const value = source.kind === 'live' ? '__live__' : `b:${source.filename}`
+  const hasLive = entries[0]?.kind === 'live'
+  const value =
+    source.kind === 'backup' ? `b:${source.filename}` : hasLive ? '__live__' : ''
+  if (entries.length === 0) return null
   return (
     <label className="diff-backup-picker">
       <span className="diff-backup-picker-label">Compare with</span>
@@ -62,6 +65,7 @@ export function BackupPicker({ characterId }: { characterId: string }) {
           }
         }}
       >
+        {!hasLive && <option value="">Pick a Backup…</option>}
         {entries.map((entry) => {
           if (entry.kind === 'live') {
             return (

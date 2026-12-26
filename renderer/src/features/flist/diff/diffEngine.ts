@@ -5,6 +5,7 @@
 
 import type { ResolvedInfotagModel } from '../infotagsResolver'
 import type { WorkingPayload } from '../../../state/flist'
+import { matchTabs, readGallery, type Gallery, type GalleryTab } from '../../../state/gallery'
 
 export type DiffKind = 'unchanged' | 'modified' | 'added' | 'removed'
 
@@ -14,6 +15,7 @@ export type DiffCategory =
   | 'infotag'
   | 'custom_kink'
   | 'standard_kink'
+  | 'gallery_tab'
   | 'image'
 
 /** Shape carried in workingValue / rightValue for `image` rows. Lets
@@ -27,6 +29,11 @@ export interface ImageDiffSide {
   description: string
   position: number
   orderRank: number
+  /** The name of the image's Gallery tab; null without tabs. */
+  tab: string | null
+  /** In another Gallery tab than on the other side. Such a row has no
+   *  order to compare: the ranks count per tab. */
+  tabMoved: boolean
 }
 
 export interface DiffRow {
@@ -345,56 +352,103 @@ export function computeDiff(
     })
   }
 
-  // 7) images.<image_id> — union of the gallery on either side. A row
-  //    is `modified` when caption or *relative order* changed; `added`
-  //    when working has the image but right doesn't (or vice versa for
-  //    `removed`). The whole `images` array is one overlay path so
-  //    every image row shares the same inOverlay flag.
+  // 7) Gallery tabs: one row per tab, and one for their order. Only when
+  //    both sides know their tabs (ADR 0006): a Backup from before the
+  //    app kept them says nothing about tabs, which is no change.
+  const working = readGallery(workingPayload)
+  const right = readGallery(rightPayload)
+  const tabPairs = matchTabs(working.tabs ?? [], right.tabs ?? [])
+  if (working.tabs && right.tabs) {
+    const inOverlay = overlay.has('galleries')
+    const pushTab = (id: string, w: string | undefined, r: string | undefined): void => {
+      rows.push({
+        path: `galleries.${id}`,
+        category: 'gallery_tab',
+        label: w ?? r ?? id,
+        workingValue: w,
+        rightValue: r,
+        kind: classify(w, r),
+        inOverlay,
+        order: order++
+      })
+    }
+    const rightName = new Map(right.tabs.map((t) => [t.gallery_id, t.name]))
+    for (const tab of working.tabs) {
+      const pair = tabPairs.get(tab.gallery_id)
+      pushTab(tab.gallery_id, tab.name, pair === undefined ? undefined : rightName.get(pair))
+    }
+    const paired = new Set(tabPairs.values())
+    for (const tab of right.tabs) {
+      if (!paired.has(tab.gallery_id)) pushTab(tab.gallery_id, undefined, tab.name)
+    }
+    const wOrder = working.tabs.flatMap((t) => tabPairs.get(t.gallery_id) ?? [])
+    const rOrder = right.tabs.map((t) => t.gallery_id).filter((id) => paired.has(id))
+    if (!isDeepEqual(wOrder, rOrder)) {
+      const names = (tabs: GalleryTab[]): string => tabs.map((t) => t.name).join(', ')
+      rows.push({
+        path: 'galleries#order',
+        category: 'gallery_tab',
+        label: 'Order of the Gallery tabs',
+        workingValue: names(working.tabs),
+        rightValue: names(right.tabs),
+        kind: 'modified',
+        inOverlay,
+        order: order++
+      })
+    }
+  }
+
+  // 8) images.<image_id> — union of the gallery on either side. A row
+  //    is `modified` when caption, Gallery tab or *relative order*
+  //    changed; `added` when working has the image but right doesn't (or
+  //    vice versa for `removed`). The whole `images` array is one
+  //    overlay path so every image row shares the same inOverlay flag.
   //
   // Deleting an image renumbers every absolute index after the gap —
   // comparing raw slots calls all survivors "moved into a different
   // slot" even though nothing reordered (the user deleted picture 1,
   // pictures 2+3 became 1+2). What actually differs is ordering, so
   // rank each side's ids against the ids both sides carry and compare
-  // ranks. Raw positions still travel in the row for display (#N).
-  const workingImages = pickGallery(workingPayload)
-  const rightImages = pickGallery(rightPayload)
-  const sharedIds = new Set(
-    Array.from(workingImages.keys()).filter((id) => rightImages.has(id))
-  )
-  const workingRanks = orderRanks(workingImages, sharedIds)
-  const rightRanks = orderRanks(rightImages, sharedIds)
-  const imageIds = new Set<string>([
-    ...workingImages.keys(),
-    ...rightImages.keys()
-  ])
-  const imagesInOverlay = overlay.has('images')
-  for (const id of Array.from(imageIds).sort(imageIdComparator(workingImages, rightImages))) {
+  // ranks. With Gallery tabs on both sides the ranks count inside each
+  // tab, so neither a moved image nor a reordered tab shuffles the
+  // others. Raw positions still travel in the row for display (#N).
+  const byTab = !!working.tabs?.length && !!right.tabs?.length
+  const workingImages = pickGallery(working)
+  const rightImages = pickGallery(right)
+  const tabMoved = (id: string): boolean => {
     const w = workingImages.get(id)
     const r = rightImages.get(id)
-    const workingValue: ImageDiffSide | undefined = w
-      ? {
-          present: true,
-          description: w.description,
-          position: w.position,
-          orderRank: workingRanks.get(id) ?? -1
-        }
-      : undefined
-    const rightValue: ImageDiffSide | undefined = r
-      ? {
-          present: true,
-          description: r.description,
-          position: r.position,
-          orderRank: rightRanks.get(id) ?? -1
-        }
-      : undefined
+    return byTab && !!w && !!r && tabPairs.get(w.tabId ?? '') !== r.tabId
+  }
+  const comparable = new Set(
+    Array.from(workingImages.keys()).filter((id) => rightImages.has(id) && !tabMoved(id))
+  )
+  const workingRanks = orderRanks(workingImages, comparable, byTab)
+  const rightRanks = orderRanks(rightImages, comparable, byTab)
+  const imageIds = new Set<string>([...workingImages.keys(), ...rightImages.keys()])
+  const imagesInOverlay = overlay.has('images')
+  for (const id of Array.from(imageIds).sort(imageIdComparator(workingImages, rightImages))) {
+    const side = (
+      image: PickedImage | undefined,
+      ranks: Map<string, number>
+    ): ImageDiffSide | undefined =>
+      image && {
+        present: true,
+        description: image.description,
+        position: image.position,
+        orderRank: ranks.get(id) ?? -1,
+        tab: image.tab,
+        tabMoved: tabMoved(id)
+      }
+    const workingValue = side(workingImages.get(id), workingRanks)
+    const rightValue = side(rightImages.get(id), rightRanks)
     rows.push({
       path: `images.${id}`,
       category: 'image',
       label: id.startsWith('local-') ? `Local · ${id.slice(6)}` : `Image ${id}`,
       workingValue,
       rightValue,
-      kind: classifyImages(id, w, r, workingRanks, rightRanks),
+      kind: classifyImages(workingValue, rightValue),
       inOverlay: imagesInOverlay,
       order: order++
     })
@@ -415,79 +469,62 @@ export function computeDiff(
   return { rows, counts, changedCategories, changedRowCount }
 }
 
-function pickGallery(
-  payload: unknown
-): Map<string, { description: string; position: number }> {
-  const out = new Map<string, { description: string; position: number }>()
-  if (!payload || typeof payload !== 'object') return out
-  const raw = (payload as { images?: unknown }).images
-  if (!Array.isArray(raw)) return out
-  // Walk in array order so `position` is stable even when sort_order
-  // is missing or malformed — that's also how every other consumer of
-  // working.images reads the list.
-  const sorted = raw
-    .map((entry, idx) => ({ entry, idx }))
-    .sort((a, b) => {
-      const so = (e: unknown): number => {
-        if (!e || typeof e !== 'object') return 0
-        const v = (e as { sort_order?: unknown }).sort_order
-        return typeof v === 'number' ? v : Number(v ?? 0) || 0
-      }
-      return so(a.entry) - so(b.entry)
-    })
-  let position = 0
-  for (const { entry } of sorted) {
-    if (!entry || typeof entry !== 'object') continue
-    const e = entry as { image_id?: unknown; description?: unknown }
-    if (typeof e.image_id !== 'string') continue
-    out.set(e.image_id, {
-      description: typeof e.description === 'string' ? e.description : '',
-      position
-    })
-    position++
-  }
-  return out
+interface PickedImage {
+  description: string
+  position: number
+  tabId: string | null
+  tab: string | null
 }
 
-// Ranks over the ids both sides carry, in each side's own order. A
-// deletion renumbers every absolute index behind the gap; raw slots
-// would report the survivors as moved even though their ordering is
-// identical. Ranks only change when an image truly reordered — a
-// deleted neighbour shifts nothing.
+function pickGallery(gallery: Gallery): Map<string, PickedImage> {
+  const names = new Map((gallery.tabs ?? []).map((t) => [t.gallery_id, t.name]))
+  return new Map(
+    gallery.rows.map((row, position) => {
+      const tabId = row.gallery_id ?? null
+      return [
+        row.image_id,
+        { description: row.description, position, tabId, tab: names.get(tabId ?? '') ?? null }
+      ]
+    })
+  )
+}
+
+// Ranks over the given ids, in each side's own order and, with Gallery
+// tabs, inside each tab. A deletion renumbers every absolute index behind
+// the gap; raw slots would report the survivors as moved even though
+// their ordering is identical. Ranks only change when an image truly
+// reordered — a deleted neighbour shifts nothing.
 function orderRanks(
-  gallery: Map<string, { description: string; position: number }>,
-  sharedIds: Set<string>
+  gallery: Map<string, PickedImage>,
+  ids: Set<string>,
+  byTab: boolean
 ): Map<string, number> {
   const out = new Map<string, number>()
-  let rank = 0
-  for (const id of gallery.keys()) {
-    if (!sharedIds.has(id)) continue
-    out.set(id, rank++)
+  const next = new Map<string | null, number>()
+  for (const [id, image] of gallery) {
+    if (!ids.has(id)) continue
+    const group = byTab ? image.tabId : null
+    const rank = next.get(group) ?? 0
+    out.set(id, rank)
+    next.set(group, rank + 1)
   }
   return out
 }
 
-// Image rows compare on caption + relative order, never on absolute
-// slots: deleting or adding a neighbour shifts every index after it
-// without reordering anything. `imageId` is on both sides whenever
-// both values exist, so its rank always resolves.
-function classifyImages(
-  imageId: string,
-  w: { description: string; position: number } | undefined,
-  r: { description: string; position: number } | undefined,
-  workingRanks: Map<string, number>,
-  rightRanks: Map<string, number>
-): DiffKind {
+// Image rows compare on caption, Gallery tab and relative order, never
+// on absolute slots: deleting or adding a neighbour shifts every index
+// after it without reordering anything.
+function classifyImages(w: ImageDiffSide | undefined, r: ImageDiffSide | undefined): DiffKind {
   if (!w && r) return 'removed'
   if (w && !r) return 'added'
   if (!w || !r) return 'unchanged'
-  const reordered = workingRanks.get(imageId) !== rightRanks.get(imageId)
-  return w.description === r.description && !reordered ? 'unchanged' : 'modified'
+  const same = w.description === r.description && !w.tabMoved && w.orderRank === r.orderRank
+  return same ? 'unchanged' : 'modified'
 }
 
 function imageIdComparator(
-  working: Map<string, { description: string; position: number }>,
-  right: Map<string, { description: string; position: number }>
+  working: Map<string, PickedImage>,
+  right: Map<string, PickedImage>
 ) {
   // Order rows by working-side position first (so the diff reads top-
   // down like the gallery), then by right-side position for ids that

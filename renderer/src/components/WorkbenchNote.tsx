@@ -39,6 +39,7 @@ function noteText(note: Note): string | null {
   }
   const verb = action === 'undo' ? 'Undid' : 'Redid'
   if (label === 'restore') return `${verb} the Restore.`
+  if (label === 'load') return `${verb} the Load.`
   if (label === 'reset-to-live') return `${verb} the reset to Live.`
   const by = describeOrigin(label)
   return by ? `${verb} the change by ${by}.` : `${verb} a change made outside the editor.`

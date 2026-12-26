@@ -14,7 +14,7 @@ from archive_errors import (
     WorkbenchConflict,
 )
 from refusals import BackupNotFound, InvalidRequest
-from wire import WireModel
+from wire import KeptBackup, WireModel
 
 router = APIRouter()
 
@@ -51,14 +51,6 @@ class WorkbenchPayload(WireModel):
 
 class WorkbenchSaved(WireModel):
     etag: str
-
-
-class KeptBackup(WireModel):
-    """The Backup that keeps the Workbench a Restore or a reset to Live
-    replaced."""
-
-    filename: str
-    created_at: int
 
 
 class BackupRestored(WireModel):

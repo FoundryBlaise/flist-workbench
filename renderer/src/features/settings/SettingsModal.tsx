@@ -8,7 +8,7 @@ import {
   FLIST_AUTO_REFRESH_MIN_HOURS
 } from '../../state/slices/ui'
 import type { EmbeddingTestResult, Settings, SettingsPatch } from '../../state/slices/settings'
-import { TrashedLabels } from '../flist/TrashedEntries'
+import { TrashedLabels, TrashedLocalCharacters } from '../flist/TrashedEntries'
 import { IndexStatus } from '../rag/IndexStatus'
 
 // The dialog's panes ask the sidecar nothing themselves: every read and
@@ -593,6 +593,15 @@ function GeneralPane({
       <div className="settings-section">
         <h3 className="settings-section-title">RAG index status</h3>
         <IndexStatus />
+      </div>
+
+      <div className="settings-section">
+        <h3 className="settings-section-title">Deleted Local characters</h3>
+        <p className="settings-help">
+          A Local character you delete waits here with everything it has until
+          you put it back or delete it for good.
+        </p>
+        <TrashedLocalCharacters />
       </div>
     </>
   )

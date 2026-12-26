@@ -66,6 +66,7 @@ def get_app_status(include_label_rollup: bool = False) -> dict[str, Any]:
                 "id": row.get("id"),
                 "last_pulled_at": row.get("last_pulled_at"),
                 "backup_count": row.get("backup_count"),
+                "is_local": row.get("is_local"),
             }
             for row in characters
         ],

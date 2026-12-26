@@ -81,7 +81,8 @@ Two things to keep straight:
    Workbench; the first edit makes it from Live. Read tools read the
    Workbench unless asked for Live. Replacing the whole Workbench saves
    it as a Backup first, and a Restore (load_backup_into_workbench)
-   loads a Backup back into the Workbench.
+   loads a Backup back into the Workbench. A Local character exists
+   only in the app: it has a Workbench, but no Live, Pull or Logs.
 
 Characters are addressed by name; ids also work. Lists and searches
 come a page at a time: when a result's `page.next_offset` is not null,

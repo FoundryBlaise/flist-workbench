@@ -225,7 +225,8 @@ def create_backup(
 async def backup_all_characters(ctx: Context, wait: bool = True) -> dict[str, Any]:
     """Pull every character on the signed-in account and keep each one's
     Live, what F-list shows, as a Backup (`source: live, occasion:
-    backup-all`). Workbenches are neither read nor changed.
+    backup-all`). Workbenches are neither read nor changed. Local
+    characters have no Live: theirs is a Backup of the Workbench.
 
     Long: each character is a full pull, one at a time, at F-list's
     rate limit. Characters whose Live hasn't changed since their last
@@ -445,7 +446,11 @@ def export_upload_zip(character: str, path: str) -> dict[str, Any]:
             target.id,
             payload,
             images_dir=archive_images.images_dir(target.id),
-            avatar_path=archive_images.avatar_path_for(target.name),
+            avatar_path=(
+                None
+                if archive_registry.is_local(target.id)
+                else archive_images.avatar_path_for(target.name)
+            ),
         )
     written = _write_file(path, data, suffix=".zip")
     audit("export_upload_zip", character=target.name, path=str(written))

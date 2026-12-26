@@ -136,7 +136,7 @@ it('backs the Workbench up without pulling from F-list', () => {
   fireEvent.contextMenu(screen.getByTestId('flist-zone-workbench'))
   fireEvent.click(screen.getByText('Back up the Workbench'))
 
-  expect(backup).toHaveBeenCalledWith('Lady Amber Blaise', { pull: false })
+  expect(backup).toHaveBeenCalledWith('Lady Amber Blaise', { pull: false, id: '42' })
 })
 
 it('pulls first when backing up the read-only F-list row', () => {

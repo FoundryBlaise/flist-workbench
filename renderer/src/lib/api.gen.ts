@@ -683,6 +683,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/local-characters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Local Character Create */
+        post: operations["local_character_create_local_characters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/local-characters/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Local Characters Trash */
+        get: operations["local_characters_trash_local_characters_trash_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/local-characters/trash/put-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Local Characters Put Back */
+        post: operations["local_characters_put_back_local_characters_trash_put_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/local-characters/trash/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Local Characters Purge
+         * @description Delete Local characters in the Trash for good.
+         */
+        post: operations["local_characters_purge_local_characters_trash_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/local-characters/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Local Character Trash
+         * @description Move a Local character, with everything it has, into the Trash.
+         */
+        delete: operations["local_character_trash_local_characters__character_id__delete"];
+        options?: never;
+        head?: never;
+        /** Local Character Rename */
+        patch: operations["local_character_rename_local_characters__character_id__patch"];
+        trace?: never;
+    };
+    "/flist/character/{character_id}/workbench/load-character": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flist Character Workbench Load Character
+         * @description Load: replace this character's Workbench with a copy of another's.
+         *
+         *     The Workbench it replaces is saved as a `before-load` Backup first;
+         *     when that cannot be written nothing is replaced (500
+         *     `workbench_not_kept`). This character keeps its name and id, and the
+         *     other one is not changed.
+         */
+        post: operations["flist_character_workbench_load_character_flist_character__character_id__workbench_load_character_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flist/character/{character_id}/images/{filename}": {
         parameters: {
             query?: never;
@@ -2320,7 +2437,7 @@ export interface components {
             /** Source */
             source: ("live" | "workbench") | "unknown";
             /** Occasion */
-            occasion: ("manual" | "before-upload" | "before-restore" | "before-replace" | "migration" | "backup-all") | null;
+            occasion: ("manual" | "before-upload" | "before-restore" | "before-replace" | "before-load" | "migration" | "backup-all") | null;
             /** Holds Profile */
             holds_profile: boolean;
             /** Name */
@@ -2475,7 +2592,7 @@ export interface components {
              * Occasion
              * @enum {string}
              */
-            occasion: "manual" | "before-upload" | "before-restore" | "before-replace" | "migration" | "backup-all";
+            occasion: "manual" | "before-upload" | "before-restore" | "before-replace" | "before-load" | "migration" | "backup-all";
         };
         /** BackupsPutBack */
         BackupsPutBack: {
@@ -2560,6 +2677,22 @@ export interface components {
             character: string;
             /** Partners */
             partners: components["schemas"]["PartnerLabelStats"][];
+        };
+        /** CharacterLoaded */
+        CharacterLoaded: {
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Etag */
+            etag: string;
+            backed_up_first: components["schemas"]["KeptBackup"] | null;
+            /** Images Copied */
+            images_copied: number;
+            /** Images Recognised */
+            images_recognised: number;
+            /** Images Missing */
+            images_missing: string[];
         };
         /**
          * DiscoverModelsRequest
@@ -3252,8 +3385,8 @@ export interface components {
         };
         /**
          * KeptBackup
-         * @description The Backup that keeps the Workbench a Restore or a reset to Live
-         *     replaced.
+         * @description The Backup that keeps the Workbench a Restore, a reset to Live or
+         *     a Load replaced.
          */
         KeptBackup: {
             /** Filename */
@@ -3525,6 +3658,62 @@ export interface components {
          */
         Live: {
             [key: string]: unknown;
+        };
+        /** LoadCharacterRequest */
+        LoadCharacterRequest: {
+            /** Source Id */
+            source_id: string;
+        };
+        /** LocalCharacter */
+        LocalCharacter: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * LocalCharacterCreateRequest
+         * @description `copy_from` is the id of the character whose Workbench the new one
+         *     starts as a copy of; without it, it starts empty.
+         */
+        LocalCharacterCreateRequest: {
+            /** Name */
+            name: string;
+            /** Copy From */
+            copy_from?: string | null;
+        };
+        /** LocalCharacterIdsRequest */
+        LocalCharacterIdsRequest: {
+            /** Ids */
+            ids: string[];
+        };
+        /** LocalCharacterRenameRequest */
+        LocalCharacterRenameRequest: {
+            /** Name */
+            name: string;
+        };
+        /** LocalCharactersPurged */
+        LocalCharactersPurged: {
+            /** Purged */
+            purged: string[];
+            /** Not Found */
+            not_found: string[];
+        };
+        /**
+         * LocalCharactersPutBack
+         * @description `restored` says the name each one came back under: another than it
+         *     had when that was taken meanwhile.
+         */
+        LocalCharactersPutBack: {
+            /** Restored */
+            restored: components["schemas"]["LocalCharacter"][];
+            /** Not Found */
+            not_found: string[];
+        };
+        /** LocalCharactersTrash */
+        LocalCharactersTrash: {
+            /** Characters */
+            characters: components["schemas"]["TrashedLocalCharacter"][];
         };
         /**
          * LogCharacter
@@ -4103,7 +4292,7 @@ export interface components {
          *     keys of `STATUS_BY_CODE` / `CODES` for classes coded per instance).
          * @enum {string}
          */
-        RefusalCode: "unauthorized" | "forbidden_origin" | "forbidden_host" | "http_404" | "http_405" | "internal_error" | "invalid_request" | "refused" | "invalid_file_name" | "log_name_refused" | "log_character_not_found" | "partner_not_found" | "log_dir_unavailable" | "log_not_found" | "backup_not_uploadable" | "backup_too_old" | "backup_holds_no_profile" | "backup_not_found" | "backup_unreadable" | "backup_not_written" | "not_trashed" | "image_not_found" | "no_avatar" | "profile_not_cached" | "job_not_found" | "no_index" | "resource_busy" | "index_busy" | "character_busy" | "index_unreadable" | "keyword_backfill_failed" | "unsupported_type" | "too_large" | "not_paired" | "validation_failed" | "flist_error" | "not_signed_in" | "sign_in_failed" | "not_found" | "rate_limited" | "flist_unreachable" | "flist_server_error" | "not_stoppable" | "invalid_character_id" | "character_not_found" | "workbench_not_kept" | "no_live" | "no_workbench" | "etag_required" | "etag_mismatch" | "invalid_workbench_payload" | "source_path_missing" | "source_path_not_absolute" | "no_import_folders" | "source_not_found" | "source_not_allowed" | "source_in_app_data" | "source_unreadable" | "source_too_large" | "not_an_image" | "store_failed";
+        RefusalCode: "unauthorized" | "forbidden_origin" | "forbidden_host" | "http_404" | "http_405" | "internal_error" | "invalid_request" | "refused" | "invalid_file_name" | "log_name_refused" | "log_character_not_found" | "partner_not_found" | "log_dir_unavailable" | "log_not_found" | "backup_not_uploadable" | "backup_too_old" | "backup_holds_no_profile" | "backup_not_found" | "backup_unreadable" | "backup_not_written" | "not_trashed" | "image_not_found" | "no_avatar" | "profile_not_cached" | "job_not_found" | "no_index" | "resource_busy" | "index_busy" | "character_busy" | "index_unreadable" | "keyword_backfill_failed" | "unsupported_type" | "too_large" | "not_paired" | "validation_failed" | "flist_error" | "not_signed_in" | "sign_in_failed" | "not_found" | "rate_limited" | "flist_unreachable" | "flist_server_error" | "not_stoppable" | "invalid_character_id" | "character_not_found" | "workbench_not_kept" | "no_live" | "local_character" | "not_local" | "name_taken" | "no_workbench" | "etag_required" | "etag_mismatch" | "invalid_workbench_payload" | "source_path_missing" | "source_path_not_absolute" | "no_import_folders" | "source_not_found" | "source_not_allowed" | "source_in_app_data" | "source_unreadable" | "source_too_large" | "not_an_image" | "store_failed";
         /** Relinked */
         Relinked: {
             /** From */
@@ -4194,6 +4383,8 @@ export interface components {
             has_archive: boolean;
             /** Has Logs */
             has_logs: boolean;
+            /** Is Local */
+            is_local: boolean;
             /** Last Pulled At */
             last_pulled_at: number | null;
             /** Backup Count */
@@ -4390,6 +4581,17 @@ export interface components {
             deleted_at: number;
             /** Deleted By */
             deleted_by: string | null;
+        };
+        /** TrashedLocalCharacter */
+        TrashedLocalCharacter: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Deleted At */
+            deleted_at: number;
+            /** Deleted By */
+            deleted_by: string;
         };
         /**
          * UnlabeledFilled
@@ -5579,6 +5781,235 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestorePreflight"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_character_create_local_characters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalCharacterCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCharacter"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_characters_trash_local_characters_trash_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCharactersTrash"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_characters_put_back_local_characters_trash_put_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalCharacterIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCharactersPutBack"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_characters_purge_local_characters_trash_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalCharacterIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCharactersPurged"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_character_trash_local_characters__character_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashedLocalCharacter"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    local_character_rename_local_characters__character_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalCharacterRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCharacter"];
+                };
+            };
+            /** @description Refused: `{code, message, details}`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    flist_character_workbench_load_character_flist_character__character_id__workbench_load_character_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadCharacterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterLoaded"];
                 };
             };
             /** @description Refused: `{code, message, details}`. */
@@ -8075,11 +8506,11 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const backupSourceAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Backup"]["source"]> = ["live", "workbench"];
-export const backupOccasionAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Backup"]["occasion"]> = ["manual", "before-upload", "before-restore", "before-replace", "migration", "backup-all"];
+export const backupOccasionAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Backup"]["occasion"]> = ["manual", "before-upload", "before-restore", "before-replace", "before-load", "migration", "backup-all"];
 export const backupAllCharacterStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BackupAllCharacter"]["status"]> = ["fetching", "saved", "unchanged", "error"];
 export const backupNotSavedReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BackupNotSaved"]["reason"]> = ["unchanged", "no_live"];
 export const backupSavedSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BackupSaved"]["source"]> = ["live", "workbench"];
-export const backupSavedOccasionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BackupSaved"]["occasion"]> = ["manual", "before-upload", "before-restore", "before-replace", "migration", "backup-all"];
+export const backupSavedOccasionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BackupSaved"]["occasion"]> = ["manual", "before-upload", "before-restore", "before-replace", "before-load", "migration", "backup-all"];
 export const changeHintEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChangeHint"]["event"]> = ["set-payload-changed", "sets-changed", "live-changed", "labels-changed", "settings-changed", "index-changed", "images-changed", "backups-changed", "characters-changed"];
 export const eiconsStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Eicons"]["status"]> = ["loading", "ready", "error"];
 export const foreignSearchSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ForeignSearch"]["source"]> = ["bookmarks", "friends", "logs", "name"];
@@ -8100,7 +8531,7 @@ export const mcpEndpointIdValues: ReadonlyArray<FlattenedDeepRequired<components
 export const pairingHandshakeStatusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PairingHandshakeStatus"]["status"]> = ["pending", "accepted", "rejected", "expired"];
 export const pullDonePull_statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PullDone"]["pull_status"]> = ["never_pulled", "unknown", "interrupted", "partial", "complete"];
 export const pullStatusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PullStatus"]["status"]> = ["never_pulled", "unknown", "interrupted", "partial", "complete"];
-export const refusalCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RefusalCode"]> = ["unauthorized", "forbidden_origin", "forbidden_host", "http_404", "http_405", "internal_error", "invalid_request", "refused", "invalid_file_name", "log_name_refused", "log_character_not_found", "partner_not_found", "log_dir_unavailable", "log_not_found", "backup_not_uploadable", "backup_too_old", "backup_holds_no_profile", "backup_not_found", "backup_unreadable", "backup_not_written", "not_trashed", "image_not_found", "no_avatar", "profile_not_cached", "job_not_found", "no_index", "resource_busy", "index_busy", "character_busy", "index_unreadable", "keyword_backfill_failed", "unsupported_type", "too_large", "not_paired", "validation_failed", "flist_error", "not_signed_in", "sign_in_failed", "not_found", "rate_limited", "flist_unreachable", "flist_server_error", "not_stoppable", "invalid_character_id", "character_not_found", "workbench_not_kept", "no_live", "no_workbench", "etag_required", "etag_mismatch", "invalid_workbench_payload", "source_path_missing", "source_path_not_absolute", "no_import_folders", "source_not_found", "source_not_allowed", "source_in_app_data", "source_unreadable", "source_too_large", "not_an_image", "store_failed"];
+export const refusalCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RefusalCode"]> = ["unauthorized", "forbidden_origin", "forbidden_host", "http_404", "http_405", "internal_error", "invalid_request", "refused", "invalid_file_name", "log_name_refused", "log_character_not_found", "partner_not_found", "log_dir_unavailable", "log_not_found", "backup_not_uploadable", "backup_too_old", "backup_holds_no_profile", "backup_not_found", "backup_unreadable", "backup_not_written", "not_trashed", "image_not_found", "no_avatar", "profile_not_cached", "job_not_found", "no_index", "resource_busy", "index_busy", "character_busy", "index_unreadable", "keyword_backfill_failed", "unsupported_type", "too_large", "not_paired", "validation_failed", "flist_error", "not_signed_in", "sign_in_failed", "not_found", "rate_limited", "flist_unreachable", "flist_server_error", "not_stoppable", "invalid_character_id", "character_not_found", "workbench_not_kept", "no_live", "local_character", "not_local", "name_taken", "no_workbench", "etag_required", "etag_mismatch", "invalid_workbench_payload", "source_path_missing", "source_path_not_absolute", "no_import_folders", "source_not_found", "source_not_allowed", "source_in_app_data", "source_unreadable", "source_too_large", "not_an_image", "store_failed"];
 export const renderDeliveredMimeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RenderDelivered"]["mime"]> = ["image/png", "image/jpeg"];
 export const unlabeledFilledLabelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UnlabeledFilled"]["label"]> = ["IC", "OOC"];
 export const uploadSourceBackupKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UploadSourceBackup"]["kind"]> = ["backup", "pre-restore"];

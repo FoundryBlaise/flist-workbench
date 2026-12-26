@@ -16,13 +16,16 @@ from typing import Any
 
 import archive_live
 import archive_registry
+import gallery_tabs
 from services import events
 
 # The payload's `_schema_version`, stamped on every Workbench write.
 # v1 → v2 added local: ids, _custom_kinks_order and tombstones; v3 held
 # sha256-keyed gallery refs, which v4 turned back into image ids; v5 and
-# v6 changed where the payload is stored, not its shape.
-WORKING_SCHEMA_VERSION = 6
+# v6 changed where the payload is stored, not its shape. v7 added
+# `galleries` and a `gallery_id` on each image; a payload from before has
+# neither, which says its Gallery tabs are unknown (ADR 0006).
+WORKING_SCHEMA_VERSION = 7
 
 
 class EtagMismatch(ValueError):
@@ -92,6 +95,7 @@ _WORKING_TOP_LEVEL_KEYS = {
     "kinks",
     "custom_kinks",
     "images",
+    "galleries",
     "inlines",
 }
 
@@ -164,7 +168,49 @@ def _read_workbench_file(
         payload = json.loads(data.decode("utf-8"))
     except ValueError:
         return None, etag
-    return (payload if isinstance(payload, dict) else None), etag
+    if not isinstance(payload, dict):
+        return None, etag
+    if archive_registry.is_local(character_id):
+        # Its name can change without the file being written.
+        payload["character"] = {
+            **(payload.get("character") or {}),
+            **_local_identity(character_id),
+        }
+    return payload, etag
+
+
+def _local_identity(character_id: int | str) -> dict[str, Any]:
+    return {
+        "id": str(character_id),
+        "name": archive_registry.character_name(character_id),
+    }
+
+
+def make_empty_workbench(character_id: str) -> str:
+    """The Workbench a new Local character starts with: a profile with
+    nothing in it. Creates the character's folder. Its Gallery tabs are
+    none rather than unknown: no Pull will ever say otherwise."""
+    archive_registry.create_character_dir(character_id)
+    return _store_workbench(
+        character_id,
+        {
+            "_schema_version": WORKING_SCHEMA_VERSION,
+            "_overlay": [],
+            "character": {
+                **_local_identity(character_id),
+                "description": "",
+                "custom_title": "",
+            },
+            "settings": {},
+            "infotags": {},
+            "kinks": {},
+            "custom_kinks": {},
+            "_custom_kinks_order": [],
+            "images": [],
+            "galleries": [],
+            "inlines": {},
+        },
+    )
 
 
 def workbench_info(character_id: int | str) -> WorkbenchInfo | None:
@@ -262,7 +308,7 @@ def write_workbench(
     touches the file. The write is atomic and announces the change.
     Raises ValueError for a payload that is not a Workbench: `_overlay`
     must be a list of strings and at least one content key present; the
-    schema version is stamped.
+    schema version is stamped and the gallery rows follow the tabs.
     """
     current = workbench_etag(character_id)
     if expected_etag is None:
@@ -292,7 +338,26 @@ def checked_payload(payload: Any) -> dict[str, Any]:
             "the Workbench payload must carry at least one of "
             f"{sorted(_WORKING_TOP_LEVEL_KEYS)}"
         )
+    gallery_tabs.normalise(payload)
     return payload
+
+
+@archive_registry.under_character_lock
+def take_tabs_from_live(character_id: int | str) -> bool:
+    """After a Pull: a Workbench whose Gallery tabs are unknown takes
+    Live's, and a tab made here takes the id F-list gave it. Says whether
+    the Workbench changed. Attributed like the gallery repair: a window
+    that has it open has to reload it."""
+    bench = read_workbench(character_id)
+    live = archive_live.read_live(character_id)
+    if bench is None or live is None:
+        return False
+    payload = bench.payload
+    if not gallery_tabs.take_from_live(payload, live):
+        return False
+    with events.origin("internal:gallery-tabs"), events.coalesced():
+        write_workbench(character_id, payload, expected_etag=bench.etag)
+    return True
 
 
 def export_payload(
@@ -359,9 +424,17 @@ def _seed_payload_from_live(live: dict[str, Any]) -> dict[str, Any]:
                     "image_id": str(iid),
                     "description": entry.get("description", "") or "",
                     "sort_order": sort,
+                    "gallery_id": entry.get("gallery_id"),
                 }
             )
     gallery.sort(key=lambda e: e["sort_order"])
+    tabs = gallery_tabs.tabs_of(live)
+    if tabs is None:
+        for row in gallery:
+            del row["gallery_id"]
+    else:
+        out["galleries"] = tabs
+        gallery = gallery_tabs.arrange(gallery, tabs)
     out["images"] = gallery
     return out
 
@@ -429,7 +502,7 @@ def payload_from_form_state(
         order = [str(k) for k in custom_rows]
 
     source = live if isinstance(live, dict) else {}
-    images = form.get("images") if isinstance(form.get("images"), list) else source.get("images")
+    gallery = _seed_payload_from_live(form if isinstance(form.get("images"), list) else source)
     inlines = form.get("inlines") if "inlines" in form else source.get("inlines", {})
     return {
         "_schema_version": WORKING_SCHEMA_VERSION,
@@ -447,7 +520,8 @@ def payload_from_form_state(
         "kinks": _strip_form_prefix(form.get("kinks"), "fetish_"),
         "custom_kinks": custom_kinks,
         "_custom_kinks_order": order,
-        "images": _seed_payload_from_live({"images": images})["images"],
+        "images": gallery["images"],
+        **({"galleries": gallery["galleries"]} if "galleries" in gallery else {}),
         "inlines": inlines if inlines is not None else {},
     }
 

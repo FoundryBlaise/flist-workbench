@@ -410,9 +410,11 @@ def _trash_owner(character_id: str) -> str:
     Trash routes. The id is checked first, as every Trash route checks
     it: an unsafe one is refused with `invalid_character_id` (400), one
     the archive does not hold with `character_not_found` (404). A
-    character without a name owns no cleared Labels: its listing shows
+    character without a name, or a Local one, owns no cleared Labels: its listing shows
     none and a put-back or purge finds none (`""` matches no entry)."""
     archive_registry.character_dir(character_id)
+    if archive_registry.is_local(character_id):
+        return ""
     return archive_registry.character_name(character_id) or ""
 
 

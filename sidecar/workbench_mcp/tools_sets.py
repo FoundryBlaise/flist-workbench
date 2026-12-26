@@ -14,6 +14,7 @@ from typing import Any
 
 import archive_backups
 import archive_images
+import gallery_tabs
 import archive_registry
 
 from ._context import (
@@ -45,7 +46,9 @@ def list_characters(
 
     Characters with a local archive can be edited; ones that only
     appear in the F-Chat logs can be read about but have no profile
-    stored yet (pull_character fixes that).
+    stored yet (pull_character fixes that). `is_local` marks a Local
+    character: it exists only in the app, so it has a Workbench but no
+    Live, no Pull and no Logs.
     """
     import flist_api
     from logs import LogDirError
@@ -60,12 +63,13 @@ def list_characters(
                 "name": row.get("name"),
                 "id": cid,
                 "has_archive": True,
+                "is_local": bool(row.get("is_local")),
                 "last_pulled_at": row.get("last_pulled_at"),
                 "backup_count": row.get("backup_count"),
             }
         )
 
-    known = {str(r["name"]).lower() for r in rows if r.get("name")}
+    known = {str(r["name"]).lower() for r in rows if r.get("name") and not r["is_local"]}
     if include_log_only:
         try:
             for char in list_log_characters():
@@ -85,7 +89,9 @@ def list_characters(
     on_account = {str(c.get("name", "")).lower() for c in (account or [])}
     for row in rows:
         if row.get("name"):
-            row["on_account"] = str(row["name"]).lower() in on_account
+            row["on_account"] = (
+                not row.get("is_local") and str(row["name"]).lower() in on_account
+            )
 
     rows.sort(key=lambda r: str(r.get("name") or "").lower())
     rows, paged = page(rows, offset=offset, limit=limit, cap=MAX_CHARACTERS)
@@ -124,6 +130,7 @@ async def get_workbench(
         )
 
     from services import mapping as mapping_service
+    from services import payload_ops
 
     catalogue = await mapping_service.catalogue()
 
@@ -190,10 +197,11 @@ async def get_workbench(
                 "image_id": row.get("image_id"),
                 "description": row.get("description"),
                 "sort_order": row.get("sort_order"),
+                **({"gallery_id": row["gallery_id"]} if "gallery_id" in row else {}),
             }
-            for row in images
-            if isinstance(row, dict)
+            for row in payload_ops.gallery(payload)
         ]
+        out["gallery_tabs"] = gallery_tabs.tabs_of(payload)
 
     if "settings" in sections:
         out["settings"] = payload.get("settings") or {}
@@ -531,7 +539,7 @@ def list_backups(
 
     Each entry says what it holds, `source`: `live` or `workbench`
     (`unknown` for older Backups), and why it was made, `occasion`:
-    `manual`, `before-upload`, `before-restore`, `before-replace`,
+    `manual`, `before-upload`, `before-restore`, `before-replace`, `before-load`,
     `migration` or `backup-all` (null for older Backups).
 
     Backups include images and the avatar. load_backup_into_workbench
@@ -558,6 +566,9 @@ def list_images(
     currently on the profile.
 
     `sort_order` is the position on the profile page, counting from 0.
+    `gallery_tabs` lists the Gallery tabs in order and each image's
+    `gallery_id` names its tab: an empty list means the gallery has no
+    tabs, null that they are unknown until the next pull.
     Each `not_on_profile` entry also carries `width`, `height`, `sha256`,
     `source_name` (the file name it was imported under, when known) and
     `referenced_by`: whether the Workbench's gallery and Live use it,
@@ -567,7 +578,7 @@ def list_images(
 
     Pages run through the gallery first, then the rest.
     """
-    from services import image_import
+    from services import image_import, payload_ops
 
     target = resolve_character(character)
     resolved = resolve_workbench_or_live(target, source)
@@ -578,12 +589,11 @@ def list_images(
             "image_id": str(row.get("image_id")),
             "description": row.get("description") or "",
             "sort_order": row.get("sort_order"),
+            **({"gallery_id": row["gallery_id"]} if "gallery_id" in row else {}),
             "on_profile": True,
         }
-        for row in (payload.get("images") or [])
-        if isinstance(row, dict) and row.get("image_id")
+        for row in payload_ops.gallery(payload)
     ]
-    gallery.sort(key=lambda r: r.get("sort_order") or 0)
     on_profile = {row["image_id"] for row in gallery}
     rest = [
         row
@@ -630,6 +640,7 @@ def list_images(
 
     return {
         "character": target.name,
+        "gallery_tabs": gallery_tabs.tabs_of(payload),
         "gallery": [row for row in window if row.get("on_profile")],
         "not_on_profile": pool,
         "page": paged,

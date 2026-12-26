@@ -121,6 +121,7 @@ WORKBENCH_TOOLS = {
     "put_workbench_payload",
     "diff_workbench",
     "load_backup_into_workbench",
+    "load_character_into_workbench",
 }
 
 

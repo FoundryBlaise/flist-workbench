@@ -895,9 +895,9 @@ audit = "killed"
 spec = 8
 # audit: M12 image diff compares absolute positions, not ranks
 find = '''
-const reordered = workingRanks.get(imageId) !== rightRanks.get(imageId)'''
+w.orderRank === r.orderRank'''
 replace = '''
-const reordered = w.position !== r.position'''
+w.position === r.position'''
 
 [[mutation]]
 id = "R13"
@@ -930,14 +930,14 @@ if (isInfotagPath(path) && (value === null || value === undefined)) {'''
 [[mutation]]
 id = "R15"
 suite = "renderer"
-file = "renderer/src/state/flist.ts"
+file = "renderer/src/state/gallery.ts"
 breaks = "Seeding the Workbench from Live no longer orders the gallery by sort order."
 tests = ["@renderer"]
 audit = "survived"
 spec = 8
 # audit: M15 seed from Live no longer sorts gallery by sort_order
 find = '''
-      gallery.sort((a, b) => a.sort_order - b.sort_order)
+  rows.sort((a, b) => a.sort_order - b.sort_order)
 '''
 replace = '''
 '''

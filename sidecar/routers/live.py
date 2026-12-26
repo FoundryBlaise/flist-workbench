@@ -6,7 +6,6 @@ from fastapi import APIRouter
 from pydantic import RootModel
 
 import archive_live
-from archive_errors import NoLive
 
 router = APIRouter()
 
@@ -21,5 +20,5 @@ class Live(RootModel[dict[str, Any]]):
 def flist_character_live(character_id: str) -> Live:
     payload = archive_live.read_live(character_id)
     if payload is None:
-        raise NoLive("no Live yet")
+        raise archive_live.no_live(character_id, "no Live yet")
     return Live(payload)

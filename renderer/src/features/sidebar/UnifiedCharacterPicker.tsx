@@ -3,6 +3,12 @@ import { useStore } from '../../state'
 import { api } from '../../lib/api'
 import { displayCharacter as displayName } from '../../lib/partnerName'
 import { ContextMenu } from '../../components/ContextMenu'
+import { isLocalCharacter } from '../../lib/localCharacter'
+import {
+  DeleteLocalCharacterDialog,
+  NewLocalCharacterDialog,
+  RenameLocalCharacterDialog
+} from './LocalCharacterDialogs'
 
 const HIDE_LOGS_ONLY_KEY = 'flist-workbench:picker-hide-logs-only'
 
@@ -46,7 +52,8 @@ function Avatar({
 }: {
   name: string
   size: number
-  variant?: 'avatar' | 'archive'
+  /** `initial`: a Local character, which has no avatar to fetch. */
+  variant?: 'avatar' | 'archive' | 'initial'
   /** Route the image through the foreign-profile cache instead of
    *  `<userdata>/avatars/`. That directory is the account picker's —
    *  a looked-up stranger must not end up filed among the user's own
@@ -98,7 +105,7 @@ function Avatar({
       </span>
     )
   }
-  if (errored || !name) {
+  if (errored || !name || variant === 'initial') {
     return (
       <span
         className="char-avatar char-avatar-fallback"
@@ -158,6 +165,9 @@ export function UnifiedCharacterPicker() {
     x: number
     y: number
   } | null>(null)
+  const [dialog, setDialog] = useState<
+    { kind: 'new' } | { kind: 'rename' | 'delete'; id: string; name: string } | null
+  >(null)
   // Per-machine preference. Only meaningful when signed in (we don't
   // know which characters are on the account until then) — the toggle
   // is hidden and the section always renders pre-login.
@@ -288,13 +298,22 @@ export function UnifiedCharacterPicker() {
     [visible]
   )
   const logsOnlyEntries = useMemo(
-    () => visible.filter((r) => !r.on_account),
+    () => visible.filter((r) => !r.on_account && !r.is_local),
     [visible]
   )
+  const localEntries = useMemo(() => visible.filter((r) => r.is_local), [visible])
 
-  const activeEntry = activeName
-    ? roster.find((r) => r.name.toLowerCase() === activeName.toLowerCase()) ?? null
+  const activeLocal = isLocalCharacter(activeCharacterId)
+    ? (roster.find((r) => r.id === activeCharacterId) ?? null)
     : null
+  const activeEntry =
+    activeLocal ??
+    (activeName
+      ? (roster.find(
+          (r) => !r.is_local && r.name.toLowerCase() === activeName.toLowerCase()
+        ) ?? null)
+      : null)
+  const shownName = activeLocal?.name ?? activeName
   // While the Foreign slot is selected the chip names who is on
   // screen, not the character the editor will return to. The chip is
   // the one thing telling the user what the panel is showing, and
@@ -302,11 +321,11 @@ export function UnifiedCharacterPicker() {
   // silently replaced that character's profile.
   const activeDisplay = foreignActive
     ? (foreignName ? displayName(foreignName) : 'Foreign profile')
-    : activeName
-      ? displayName(activeName)
+    : shownName
+      ? displayName(shownName)
       : null
   const activeIsLogsOnly =
-    !foreignActive && activeEntry !== null && !activeEntry.on_account
+    !foreignActive && activeEntry !== null && !activeEntry.on_account && !activeLocal
 
   return (
     <div className="char-picker-wrap" data-testid="char-picker" ref={wrapRef}>
@@ -315,16 +334,21 @@ export function UnifiedCharacterPicker() {
         className="char-picker char-picker-unified"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={activeName ?? undefined}
+        title={shownName ?? undefined}
       >
         <Avatar
-          name={(foreignActive ? foreignName : activeName) ?? ''}
+          name={(foreignActive ? foreignName : shownName) ?? ''}
           size={32}
-          variant={activeIsLogsOnly ? 'archive' : 'avatar'}
+          variant={
+            activeIsLogsOnly ? 'archive' : activeLocal && !foreignActive ? 'initial' : 'avatar'
+          }
           foreign={foreignActive}
         />
         <span className="info">
-          <span className="name">{activeDisplay ?? 'Pick a character'}</span>
+          <span className="name">
+            {activeDisplay ?? 'Pick a character'}
+            {activeLocal && !foreignActive && <span className="local-badge">Local</span>}
+          </span>
           <span className="meta">
             {session.active ? (
               <>
@@ -334,7 +358,7 @@ export function UnifiedCharacterPicker() {
                 )}
               </>
             ) : (
-              <>not signed in · {roster.length} from logs</>
+              <>not signed in · {roster.filter((r) => !r.is_local).length} from logs</>
             )}
           </span>
         </span>
@@ -501,6 +525,56 @@ export function UnifiedCharacterPicker() {
               </ul>
             </>
           )}
+          <div className="char-picker-section-h char-picker-section-h-row">
+            <span title="Characters that exist only in this app: no Pull, no Logs, nothing on F-list.">
+              Local characters
+            </span>
+            <button
+              type="button"
+              className="char-picker-section-refresh-all"
+              onClick={() => {
+                setOpen(false)
+                setDialog({ kind: 'new' })
+              }}
+              data-testid="char-picker-new-local"
+            >
+              + New
+            </button>
+          </div>
+          {localEntries.length > 0 && (
+            <ul className="char-picker-unified-list">
+              {localEntries.map((entry) => {
+                const id = String(entry.id)
+                return (
+                  <li
+                    key={id}
+                    className={
+                      id === activeCharacterId
+                        ? 'char-picker-row char-picker-row-active'
+                        : 'char-picker-row'
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="char-picker-row-pick"
+                      onClick={() => {
+                        void select(entry.name, id)
+                        setOpen(false)
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        setCtx({ name: entry.name, id, x: e.clientX, y: e.clientY })
+                      }}
+                    >
+                      <Avatar name={entry.name} size={26} variant="initial" />
+                      <span className="char-picker-row-name">{displayName(entry.name)}</span>
+                      <span className="local-badge">Local</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           {logsOnlyEntries.length > 0 && !(session.active && hideLogsOnly) && (
             <>
               <div
@@ -629,14 +703,47 @@ export function UnifiedCharacterPicker() {
                 {
                   label: 'Back up now',
                   onSelect: () => {
-                    void backupCharacter(ctx.name)
+                    void backupCharacter(ctx.name, { id: ctx.id })
                   }
-                }
+                },
+                ...(isLocalCharacter(ctx.id)
+                  ? [
+                      {
+                        label: 'Rename…',
+                        onSelect: () => {
+                          setOpen(false)
+                          setDialog({ kind: 'rename', id: ctx.id, name: ctx.name })
+                        }
+                      },
+                      {
+                        label: 'Delete…',
+                        onSelect: () => {
+                          setOpen(false)
+                          setDialog({ kind: 'delete', id: ctx.id, name: ctx.name })
+                        }
+                      }
+                    ]
+                  : [])
               ]}
               onClose={() => setCtx(null)}
             />
           )}
         </div>
+      )}
+      {dialog?.kind === 'new' && <NewLocalCharacterDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rename' && (
+        <RenameLocalCharacterDialog
+          id={dialog.id}
+          name={dialog.name}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteLocalCharacterDialog
+          id={dialog.id}
+          name={dialog.name}
+          onClose={() => setDialog(null)}
+        />
       )}
     </div>
   )
