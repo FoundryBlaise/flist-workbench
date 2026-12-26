@@ -4614,6 +4614,8 @@ body {
 .flist-images-pool-item,
 .flist-images-gallery-item {
   display: flex;
+  /* In a narrow pane the caption moves below the picture. */
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
   padding: 6px;
@@ -4675,7 +4677,7 @@ body {
   color: #d04a4a;
 }
 .flist-images-gallery-item__body {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
 }
 .flist-images-gallery-item__caption {
