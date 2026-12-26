@@ -94,6 +94,9 @@ class RefusalCode(StrEnum):
     CHARACTER_NOT_FOUND = "character_not_found"
     WORKBENCH_NOT_KEPT = "workbench_not_kept"
     NO_LIVE = "no_live"
+    LOCAL_CHARACTER = "local_character"
+    NOT_LOCAL = "not_local"
+    NAME_TAKEN = "name_taken"
     NO_WORKBENCH = "no_workbench"
     ETAG_REQUIRED = "etag_required"
     ETAG_MISMATCH = "etag_mismatch"
@@ -259,6 +262,30 @@ class ImageNotFound(Refusal, LookupError):
 
     status = 404
     code = "image_not_found"
+
+
+class LocalCharacter(Refusal):
+    """Something only an F-list character can do, asked of a Local one."""
+
+    status = 409
+    code = "local_character"
+    fixed_message = "This is a Local character: it exists only in the app, so it cannot be pulled."
+
+
+class NotLocal(Refusal):
+    """Renaming or deleting an F-list character the way a Local one is:
+    F-list says what it is called and whether it exists."""
+
+    status = 409
+    code = "not_local"
+    fixed_message = "Only Local characters can be renamed or deleted in the app."
+
+
+class NameTaken(Refusal, ValueError):
+    """A name one of the user's characters in the app already has."""
+
+    status = 409
+    code = "name_taken"
 
 
 class NoAvatar(Refusal, LookupError):

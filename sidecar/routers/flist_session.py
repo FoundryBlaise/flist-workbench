@@ -109,6 +109,8 @@ class RosterEntry(WireModel):
     is_default: bool
     has_archive: bool
     has_logs: bool
+    #: A Local character: it exists only in the app.
+    is_local: bool
     last_pulled_at: int | float | None
     #: How many Backups the character has.
     backup_count: int
@@ -301,6 +303,8 @@ def flist_characters() -> Roster:
         log_chars = [c.name for c in list_characters()]
     except LogDirError:
         pass
+    # The account is where a name taken on F-list shows up first.
+    archive_registry.give_way(str(c.get("name") or "") for c in account_chars)
     rows = archive_registry.merge_roster(
         account_chars, log_chars, default_character_id=store.default_character_id()
     )

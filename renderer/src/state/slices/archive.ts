@@ -11,6 +11,7 @@
 // in turn reads Live through `flistEnsureLive` and ends a browse with
 // `flistEndBrowse`.
 
+import { isLocalCharacter } from '../../lib/localCharacter'
 import {
   api,
   errorDetail,
@@ -207,7 +208,7 @@ export type ArchiveSlice = ArchiveState & {
    *  backup that needs no network at all). */
   flistBackupCharacter: (
     name: string,
-    opts?: { pull?: boolean }
+    opts?: { pull?: boolean; id?: string }
   ) => Promise<void>
   /** Right-click → Browse backup on a row in the Backups sidebar
    *  list. Loads the ZIP into the existing diff backup cache,
@@ -958,7 +959,8 @@ export const createArchiveSlice: SliceCreator<ArchiveSlice> = (set, get) => ({
       }
     }
 
-    const pullFirst = opts?.pull !== false
+    // A Local character has nothing on F-list to pull.
+    const pullFirst = opts?.pull !== false && !isLocalCharacter(opts?.id)
     if (pullFirst) {
       try {
         // Full pull (JSON + images + avatar) so the ZIP that follows
@@ -989,7 +991,7 @@ export const createArchiveSlice: SliceCreator<ArchiveSlice> = (set, get) => ({
     const match = roster.find(
       (r) => r.name.toLowerCase() === name.toLowerCase()
     )
-    const cid = match?.id ? String(match.id) : null
+    const cid = opts?.id ?? (match?.id ? String(match.id) : null)
     if (!cid) {
       finalise(
         {

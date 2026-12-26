@@ -168,7 +168,49 @@ def _read_workbench_file(
         payload = json.loads(data.decode("utf-8"))
     except ValueError:
         return None, etag
-    return (payload if isinstance(payload, dict) else None), etag
+    if not isinstance(payload, dict):
+        return None, etag
+    if archive_registry.is_local(character_id):
+        # Its name can change without the file being written.
+        payload["character"] = {
+            **(payload.get("character") or {}),
+            **_local_identity(character_id),
+        }
+    return payload, etag
+
+
+def _local_identity(character_id: int | str) -> dict[str, Any]:
+    return {
+        "id": str(character_id),
+        "name": archive_registry.character_name(character_id),
+    }
+
+
+def make_empty_workbench(character_id: str) -> str:
+    """The Workbench a new Local character starts with: a profile with
+    nothing in it. Creates the character's folder. Its Gallery tabs are
+    none rather than unknown: no Pull will ever say otherwise."""
+    archive_registry.create_character_dir(character_id)
+    return _store_workbench(
+        character_id,
+        {
+            "_schema_version": WORKING_SCHEMA_VERSION,
+            "_overlay": [],
+            "character": {
+                **_local_identity(character_id),
+                "description": "",
+                "custom_title": "",
+            },
+            "settings": {},
+            "infotags": {},
+            "kinks": {},
+            "custom_kinks": {},
+            "_custom_kinks_order": [],
+            "images": [],
+            "galleries": [],
+            "inlines": {},
+        },
+    )
 
 
 def workbench_info(character_id: int | str) -> WorkbenchInfo | None:

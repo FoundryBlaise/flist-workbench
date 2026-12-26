@@ -42,6 +42,8 @@ export type CommitLabel =
   | 'edit'
   /** A Backup loaded into the Workbench. */
   | 'restore'
+  /** Another character's Workbench loaded into this one. */
+  | 'load'
   /** The Workbench replaced by a fresh copy of Live. */
   | 'reset-to-live'
   | ExternalLabel

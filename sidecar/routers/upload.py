@@ -62,7 +62,7 @@ def flist_character_export_zip(character_id: str) -> Response:
                 name_for_file = nm
         avatar_path = (
             archive_images.avatar_path_for(name_for_file)
-            if name_for_file != "character"
+            if name_for_file != "character" and not archive_registry.is_local(character_id)
             else None
         )
         data = zip_serialise.build_zip(

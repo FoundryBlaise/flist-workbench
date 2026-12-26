@@ -467,7 +467,7 @@ export const createAccountSlice: SliceCreator<AccountSlice> = (set, get) => ({
           (savedId ? characters.find((c) => String(c.id ?? '') === savedId) : undefined) ??
           characters.find((c) => c.is_default)
         if (entry) {
-          get().selectCharacter(entry.name)
+          get().selectCharacter(entry.name, entry.id)
         }
       }
     } catch {

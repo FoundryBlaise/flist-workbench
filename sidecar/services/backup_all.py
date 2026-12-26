@@ -22,8 +22,10 @@ from typing import Any, AsyncIterator
 from starlette.concurrency import run_in_threadpool
 
 import archive_backups
+import archive_registry
 import backup_origin
 import flist_api
+from archive_errors import CharacterNotFound
 from refusals import INTERNAL_ERROR, CharacterBusy
 
 from . import events, jobs, sse
@@ -97,11 +99,36 @@ async def _pull_one(name: str, *, client: Any) -> dict[str, Any]:
     }
 
 
+async def _back_up_local(character: dict[str, Any]) -> dict[str, Any]:
+    """Keep a Local character's Workbench, the only copy there is."""
+    row = {"name": character["name"], "character_id": character["id"]}
+    try:
+        result = await run_in_threadpool(
+            archive_backups.save_zip_backup,
+            character["id"],
+            source=backup_origin.WORKBENCH,
+            occasion=backup_origin.BACKUP_ALL,
+            force=False,
+        )
+    except (OSError, CharacterNotFound) as exc:
+        return {**row, "status": "error", "message": f"zip: {exc}"}
+    if result.get("saved"):
+        return {
+            **row,
+            "status": "saved",
+            "filename": result.get("filename"),
+            "size": result.get("size"),
+        }
+    return {**row, "status": "unchanged"}
+
+
 async def run() -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """Back up every character on the signed-in account: pull it, then
     keep its Live as a Backup recorded as `source: live, occasion:
     backup-all` (kind `manual_bulk` for the extension). A character
     whose Live matches its newest Backup of Live is left as it is.
+    Local characters come first, kept as they are in the Workbench: they
+    need no F-list, so nothing that stops the sweep can keep them out.
     """
 
     store = flist_api.ticket_store()
@@ -112,12 +139,18 @@ async def run() -> AsyncIterator[tuple[str, dict[str, Any]]]:
         )
         return
 
-    yield (START, {"total": len(roster)})
+    local = [c for c in archive_registry.list_archived_characters() if c["is_local"]]
+    total = len(roster) + len(local)
+    yield (START, {"total": total})
     rows: list[dict[str, Any]] = []
 
     def row(data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         rows.append(data)
         return (CHARACTER, data)
+
+    for character in local:
+        yield (CHARACTER, {"name": character["name"], "status": "fetching"})
+        yield row(await _back_up_local(character))
 
     # One client for the entire sweep so we reuse the connection pool.
     client = flist_api._default_client()
@@ -232,7 +265,7 @@ async def run() -> AsyncIterator[tuple[str, dict[str, Any]]]:
     yield (
         jobs.DONE,
         {
-            "total": len(roster),
+            "total": total,
             "saved": count("saved"),
             "unchanged": count("unchanged"),
             "failed": count("error"),

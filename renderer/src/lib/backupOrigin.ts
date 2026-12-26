@@ -11,6 +11,7 @@ const OCCASION_LABEL: Record<NonNullable<FlistZipBackupEntry['occasion']>, strin
   'before-upload': 'before Upload',
   'before-restore': 'before Restore',
   'before-replace': 'before replacement',
+  'before-load': 'before Load',
   migration: 'migration'
 }
 

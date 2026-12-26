@@ -11,6 +11,7 @@ import {
 import { DiffRow } from './DiffRow'
 import { DescriptionDiffView } from './DescriptionDiffView'
 import { BackupPicker } from './BackupPicker'
+import { isLocalCharacter } from '../../lib/localCharacter'
 import { DEFAULT_DIFF_RIGHT_SOURCE } from './constants'
 
 const CATEGORY_LABEL: Record<DiffCategory, string> = {
@@ -137,10 +138,18 @@ export function DiffPane({ characterId }: { characterId: string }) {
   if (!right && source.kind === 'live') {
     return (
       <div className="diff-pane diff-pane-empty" data-testid="diff-pane-empty">
-        <p>
-          Pull Live first: open the <strong>F-list</strong> sidebar
-          and click <strong>↻ Refresh</strong> on this character.
-        </p>
+        {isLocalCharacter(characterId) ? (
+          <p>
+            A Local character is not on F-list, so there is no Live to
+            compare with. You can compare its Workbench with one of its
+            Backups.
+          </p>
+        ) : (
+          <p>
+            Pull Live first: open the <strong>F-list</strong> sidebar
+            and click <strong>↻ Refresh</strong> on this character.
+          </p>
+        )}
         <BackupPicker characterId={characterId} />
       </div>
     )
@@ -153,7 +162,7 @@ export function DiffPane({ characterId }: { characterId: string }) {
         {status === 'error' ? (
           <p>
             Backup not found — the file may have been deleted from disk.
-            Pick another or switch back to Live.
+            Pick another{isLocalCharacter(characterId) ? '' : ' or switch back to Live'}.
           </p>
         ) : (
           <p>Loading backup…</p>
@@ -163,7 +172,7 @@ export function DiffPane({ characterId }: { characterId: string }) {
           type="button"
           onClick={() => setSource(characterId, { kind: 'live' })}
         >
-          Switch back to Live
+          {isLocalCharacter(characterId) ? 'Stop comparing' : 'Switch back to Live'}
         </button>
       </div>
     )

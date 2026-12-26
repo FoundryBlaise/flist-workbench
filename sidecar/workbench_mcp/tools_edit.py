@@ -19,10 +19,12 @@ from pydantic import BaseModel
 
 import archive_backups
 import archive_images
+import archive_load
 import archive_workbench
 import backup_origin
 import bbcode_rules
 import gallery_tabs
+from services import local_characters
 
 from ._context import (
     ResolvedCharacter,
@@ -170,6 +172,65 @@ def load_backup_into_workbench(
         "character": target.name,
         "loaded": backup,
         "kept_as": kept,
+    }
+
+
+@tool(tags=TAG_CHARACTER, title="Create a Local character")
+def create_local_character(name: str, copy_from: str | None = None) -> dict[str, Any]:
+    """Make a Local character: one that exists only in the app, for
+    working on a profile before it is on F-list.
+
+    It starts empty, or with `copy_from` as a copy of the Workbench of
+    one of the user's characters; it is never linked to that one. Every
+    editing tool works on it. The user creates the character on F-list
+    themselves; after a pull_character, load_character_into_workbench
+    brings this profile over. `name` must be free among the user's
+    characters.
+    """
+    source = resolve_character(copy_from) if copy_from is not None else None
+    made = local_characters.create(name, source.id if source else None)
+    audit("create_local_character", character=made["name"])
+    return {"character": made["name"], "id": made["id"], "is_local": True}
+
+
+@tool(
+    tags=TAG_CHARACTER,
+    title="Load a character into the Workbench",
+    destructive=True,
+    warning=(
+        "Loading a character replaces everything currently in the "
+        "Workbench; the Workbench is saved as a Backup first."
+    ),
+)
+def load_character_into_workbench(
+    character: str, source_character: str, confirm: bool = False
+) -> dict[str, Any]:
+    """Load: replace a character's Workbench with a copy of the whole
+    Workbench of `source_character`, another of the user's characters.
+
+    `character` keeps its name and id; `source_character` is not changed.
+    The Workbench this replaces is saved as a Backup first (occasion
+    `before-load`), named in `kept_as`; if that cannot be written, nothing
+    is replaced. Images are copied; `images_missing` are ids the source
+    has no file for, which are left out. Needs `confirm=true`.
+    """
+    target = resolve_character(character)
+    source = resolve_character(source_character)
+    done = archive_load.load_character(target.id, source.id)
+    kept = _kept_as(done.replaced)
+    audit(
+        "load_character_into_workbench",
+        character=target.name,
+        source=source.name,
+        kept_as=kept,
+    )
+    return {
+        "character": target.name,
+        "loaded": source.name,
+        "kept_as": kept,
+        "images_copied": done.images_copied,
+        "images_recognised": done.images_recognised,
+        "images_missing": done.images_missing,
     }
 
 

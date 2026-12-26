@@ -1,5 +1,11 @@
-import { useState } from 'react'
-import { api, errorDetail, type FlistTrashedBackup, type FlistTrashedLabels } from '../../lib/api'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  api,
+  errorDetail,
+  type FlistTrashedBackup,
+  type FlistTrashedLabels,
+  type TrashedLocalCharacter
+} from '../../lib/api'
 import { useStore } from '../../state'
 import type { ActionResult } from '../../state/actionResult'
 import type { LabelsPutBack } from '../../state/slices/settings'
@@ -216,6 +222,56 @@ export function TrashedLabels({
       purgeBody="The cleared Labels can’t be put back afterwards."
       onChanged={onChanged}
     />
+  )
+}
+
+/** The deleted Local characters, in Settings: no character's own Trash
+ *  can show them, because they are in none any more. */
+export function TrashedLocalCharacters() {
+  const loadRoster = useStore((s) => s.flistLoadRoster)
+  const [items, setItems] = useState<TrashedLocalCharacter[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    try {
+      setItems((await api.localCharactersTrashList()).characters)
+      setError(null)
+    } catch (err) {
+      setError(errorDetail(err))
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  return (
+    <>
+      {error && <p className="settings-help">Couldn’t read the Trash: {error}</p>}
+      {!error && items.length === 0 && (
+        <p className="settings-meta">No Local characters in the Trash.</p>
+      )}
+      <TrashedEntries
+        heading="In the Trash"
+        testId="trashed-local-characters"
+        itemTestId="trashed-local-character"
+        items={items}
+        readOnly={false}
+        label={(item) => item.name}
+        putBack={async (item) => {
+          const [back] = (await api.localCharactersPutBack([item.id])).restored
+          await loadRoster()
+          if (!back) return `${item.name} is no longer in the Trash.`
+          return back.name === item.name
+            ? `${item.name} is back in the character list.`
+            : `${item.name} is back as ${back.name}: the name was taken.`
+        }}
+        purge={async (item) => {
+          await api.localCharactersPurge([item.id])
+          return `${item.name} deleted for good.`
+        }}
+        purgeTitle="Delete this Local character for good?"
+        purgeBody="Its Workbench, images and Backups are removed from disk. There is no copy on F-list."
+        onChanged={load}
+      />
+    </>
   )
 }
 

@@ -1292,6 +1292,286 @@
         }
       }
     },
+    "/local-characters": {
+      "post": {
+        "summary": "Local Character Create",
+        "operationId": "local_character_create_local_characters_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalCharacterCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalCharacter"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/local-characters/trash": {
+      "get": {
+        "summary": "Local Characters Trash",
+        "operationId": "local_characters_trash_local_characters_trash_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalCharactersTrash"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/local-characters/trash/put-back": {
+      "post": {
+        "summary": "Local Characters Put Back",
+        "operationId": "local_characters_put_back_local_characters_trash_put_back_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalCharacterIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalCharactersPutBack"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/local-characters/trash/purge": {
+      "post": {
+        "summary": "Local Characters Purge",
+        "description": "Delete Local characters in the Trash for good.",
+        "operationId": "local_characters_purge_local_characters_trash_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalCharacterIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalCharactersPurged"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/local-characters/{character_id}": {
+      "patch": {
+        "summary": "Local Character Rename",
+        "operationId": "local_character_rename_local_characters__character_id__patch",
+        "parameters": [
+          {
+            "name": "character_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Character Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalCharacterRenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalCharacter"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Local Character Trash",
+        "description": "Move a Local character, with everything it has, into the Trash.",
+        "operationId": "local_character_trash_local_characters__character_id__delete",
+        "parameters": [
+          {
+            "name": "character_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Character Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashedLocalCharacter"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flist/character/{character_id}/workbench/load-character": {
+      "post": {
+        "summary": "Flist Character Workbench Load Character",
+        "description": "Load: replace this character's Workbench with a copy of another's.\n\nThe Workbench it replaces is saved as a `before-load` Backup first;\nwhen that cannot be written nothing is replaced (500\n`workbench_not_kept`). This character keeps its name and id, and the\nother one is not changed.",
+        "operationId": "flist_character_workbench_load_character_flist_character__character_id__workbench_load_character_post",
+        "parameters": [
+          {
+            "name": "character_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Character Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadCharacterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterLoaded"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: `{code, message, details}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/flist/character/{character_id}/images/{filename}": {
       "get": {
         "summary": "Flist Character Image",
@@ -4982,6 +5262,7 @@
                   "before-upload",
                   "before-restore",
                   "before-replace",
+                  "before-load",
                   "migration",
                   "backup-all"
                 ]
@@ -5332,6 +5613,7 @@
               "before-upload",
               "before-restore",
               "before-replace",
+              "before-load",
               "migration",
               "backup-all"
             ],
@@ -5547,6 +5829,55 @@
           "partners"
         ],
         "title": "CharacterLabelStats"
+      },
+      "CharacterLoaded": {
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          },
+          "etag": {
+            "type": "string",
+            "title": "Etag"
+          },
+          "backed_up_first": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptBackup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "images_copied": {
+            "type": "integer",
+            "title": "Images Copied"
+          },
+          "images_recognised": {
+            "type": "integer",
+            "title": "Images Recognised"
+          },
+          "images_missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payload",
+          "etag",
+          "backed_up_first",
+          "images_copied",
+          "images_recognised",
+          "images_missing"
+        ],
+        "title": "CharacterLoaded"
       },
       "DiscoverModelsRequest": {
         "properties": {},
@@ -8075,6 +8406,160 @@
         "title": "Live",
         "description": "A character's Live: F-list's character-data answer as the last\nPull stored it, plus `fetched_at`. Free-form, because F-list may add\nfields and the window passes on what it does not know."
       },
+      "LoadCharacterRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id"
+        ],
+        "title": "LoadCharacterRequest"
+      },
+      "LocalCharacter": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LocalCharacter"
+      },
+      "LocalCharacterCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "copy_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy From"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "LocalCharacterCreateRequest",
+        "description": "`copy_from` is the id of the character whose Workbench the new one\nstarts as a copy of; without it, it starts empty."
+      },
+      "LocalCharacterIdsRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "LocalCharacterIdsRequest"
+      },
+      "LocalCharacterRenameRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "LocalCharacterRenameRequest"
+      },
+      "LocalCharactersPurged": {
+        "properties": {
+          "purged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purged"
+          },
+          "not_found": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Found"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purged",
+          "not_found"
+        ],
+        "title": "LocalCharactersPurged"
+      },
+      "LocalCharactersPutBack": {
+        "properties": {
+          "restored": {
+            "items": {
+              "$ref": "#/components/schemas/LocalCharacter"
+            },
+            "type": "array",
+            "title": "Restored"
+          },
+          "not_found": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Found"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "restored",
+          "not_found"
+        ],
+        "title": "LocalCharactersPutBack",
+        "description": "`restored` says the name each one came back under: another than it\nhad when that was taken meanwhile."
+      },
+      "LocalCharactersTrash": {
+        "properties": {
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/TrashedLocalCharacter"
+            },
+            "type": "array",
+            "title": "Characters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "characters"
+        ],
+        "title": "LocalCharactersTrash"
+      },
       "LogCharacter": {
         "properties": {
           "name": {
@@ -9411,6 +9896,9 @@
           "character_not_found",
           "workbench_not_kept",
           "no_live",
+          "local_character",
+          "not_local",
+          "name_taken",
           "no_workbench",
           "etag_required",
           "etag_mismatch",
@@ -9648,6 +10136,10 @@
             "type": "boolean",
             "title": "Has Logs"
           },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local"
+          },
           "last_pulled_at": {
             "anyOf": [
               {
@@ -9680,6 +10172,7 @@
           "is_default",
           "has_archive",
           "has_logs",
+          "is_local",
           "last_pulled_at",
           "backup_count"
         ],
@@ -10259,6 +10752,35 @@
         ],
         "title": "TrashedLabels",
         "description": "Labels cleared in one go, kept in the Trash."
+      },
+      "TrashedLocalCharacter": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "deleted_at": {
+            "type": "integer",
+            "title": "Deleted At"
+          },
+          "deleted_by": {
+            "type": "string",
+            "title": "Deleted By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deleted_at",
+          "deleted_by"
+        ],
+        "title": "TrashedLocalCharacter"
       },
       "UnlabeledFilled": {
         "properties": {

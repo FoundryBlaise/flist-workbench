@@ -282,6 +282,12 @@ def list_archived_characters() -> list[dict[str, Any]]:
     for entry in root.iterdir():
         if not entry.is_dir():
             continue
+        if archive_registry.is_local(entry.name):
+            out.append({
+                "name": archive_registry.character_name(entry.name) or entry.name,
+                "character_id": entry.name,
+            })
+            continue
         live_path = entry / "live.json"
         if not live_path.exists():
             continue
@@ -298,6 +304,18 @@ def list_archived_characters() -> list[dict[str, Any]]:
         })
     out.sort(key=lambda r: r["name"].lower())
     return out
+
+
+def _source_character_id(name: str) -> str | None:
+    """The character an Upload source is asked of: unlike the character
+    being edited on f-list.net, it can be a Local one."""
+    character_id = character_id_for_name(name)
+    if character_id is not None:
+        return character_id
+    for row in archive_registry.list_archived_characters():
+        if row["is_local"] and archive_registry.same_character_name(row["name"], name):
+            return str(row["id"])
+    return None
 
 
 def character_id_for_name(name: str) -> str | None:
@@ -346,7 +364,7 @@ def list_upload_sources(character_name: str) -> list[dict[str, Any]]:
     whose edit page is open: one profile can serve as the template for
     another.
     """
-    character_id = character_id_for_name(character_name)
+    character_id = _source_character_id(character_name)
     if character_id is None:
         return []
 
@@ -440,12 +458,12 @@ def fetch_upload_source(character_name: str, source_id: str) -> bytes | None:
     """The ZIP of one Upload source from `list_upload_sources`, or None
     when the character or the source is unknown. A Backup that cannot
     be uploaded is refused with the reason the list gives."""
-    character_id = character_id_for_name(character_name)
+    character_id = _source_character_id(character_name)
     if character_id is None:
         return None
 
     images_dir = archive_images.images_dir(character_id)
-    avatar = _avatar_path_for_name(character_name)
+    avatar = _avatar_path(character_id, character_name)
 
     if source_id == WORKBENCH_SOURCE_ID:
         bench = _workbench(character_id)
@@ -493,6 +511,14 @@ def _with_form_state_translated(data: bytes) -> bytes:
     return zip_serialise.repack_with_payload(
         data, archive_workbench.payload_from_form_state(working)
     )
+
+
+def _avatar_path(character_id: str, character_name: str) -> Path | None:
+    """The avatar an Upload source carries. A Local character has none,
+    even when an avatar of that name is there."""
+    if archive_registry.is_local(character_id):
+        return None
+    return _avatar_path_for_name(character_name)
 
 
 def _avatar_path_for_name(character_name: str) -> Path | None:

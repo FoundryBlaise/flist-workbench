@@ -45,6 +45,8 @@ import {
   type UndoHost
 } from '../undo'
 import type { UndoAction } from '../../lib/undoRedo'
+import { isLocalCharacter } from '../../lib/localCharacter'
+import { attempt, attemptDone, type ActionResult } from '../actionResult'
 import {
   galleryTabs,
   matchTabs,
@@ -177,7 +179,10 @@ export type WorkbenchState = {
 }
 
 export type WorkbenchSlice = WorkbenchState & {
-  selectCharacter: (name: string | null) => void
+  /** Open a character by name, or by id when it is known: a Local
+   *  character can share its name with a Log folder, and is only ever
+   *  opened by id. */
+  selectCharacter: (name: string | null, id?: string | number | null) => void
   /** Typing in the description editor: an edit to the active
    *  character's Workbench payload, keystrokes without a pause one undo
    *  entry. Does nothing while the editor shows no Workbench (no
@@ -367,6 +372,21 @@ export type WorkbenchSlice = WorkbenchState & {
    *  are the same actions as elsewhere, so the sidecar keeps the
    *  replaced Workbench as a `before-restore` Backup either way. */
   flistDiffResetToSource: (characterId: string) => Promise<void>
+
+  // ---- Local characters ----
+  /** Make a Local character, empty or as a copy of `copyFrom`'s
+   *  Workbench, and open it. */
+  flistCreateLocalCharacter: (name: string, copyFrom: string | null) => Promise<ActionResult>
+  flistRenameLocalCharacter: (characterId: string, name: string) => Promise<ActionResult>
+  /** Move it to the Trash, closing it if it is open. */
+  flistDeleteLocalCharacter: (characterId: string) => Promise<ActionResult>
+  /** Load: replace the Workbench with a copy of `sourceId`'s. What was
+   *  typed in either is saved first; the sidecar keeps the replaced
+   *  Workbench as a Backup. */
+  flistLoadCharacterIntoWorkbench: (
+    characterId: string,
+    sourceId: string
+  ) => Promise<ActionResult>
 }
 
 /** The Workbench state as the window starts: no character open,
@@ -888,6 +908,12 @@ function _noteSaveConflict(
  *  False when typed text is still unsaved (a conflict, the sidecar
  *  gone): the caller stops, since replacing now would lose it, and the
  *  slot's save error already says why. */
+async function _requireTypedEditsSaved(get: () => State, characterId: string): Promise<void> {
+  if (await _saveTypedEdits(get, characterId)) return
+  const reason = get().flistWorking[characterId]?.saveError ?? 'unknown error'
+  throw new Error(`Edits typed before this could not be saved: ${reason}`)
+}
+
 async function _saveTypedEdits(get: () => State, characterId: string): Promise<boolean> {
   if (get().flistWorking[characterId]?.unsavedDirty) {
     _cancelFlush(characterId)
@@ -1922,11 +1948,62 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
     _commit(get, set, characterId, { kind: 'edit', label: 'edit', payload: next.payload })
   },
 
-  selectCharacter(name) {
+  flistCreateLocalCharacter(name, copyFrom) {
+    return attemptDone(async () => {
+      if (copyFrom) await _requireTypedEditsSaved(get, copyFrom)
+      const made = await api.localCharacterCreate(name, copyFrom)
+      await get().flistLoadRoster()
+      get().selectCharacter(made.name, made.id)
+    })
+  },
+
+  flistRenameLocalCharacter(characterId, name) {
+    return attemptDone(async () => {
+      await api.localCharacterRename(characterId, name)
+      await get().flistLoadRoster()
+    })
+  },
+
+  flistDeleteLocalCharacter(characterId) {
+    return attemptDone(async () => {
+      // An edit still waiting for the autosave goes into the Trash too.
+      await _requireTypedEditsSaved(get, characterId)
+      await api.localCharacterTrash(characterId)
+      if (get().flistActiveCharacterId === characterId) get().selectCharacter(null)
+      set((s) => {
+        const working = { ...s.flistWorking }
+        delete working[characterId]
+        return { flistWorking: working }
+      })
+      await get().flistLoadRoster()
+    })
+  },
+
+  async flistLoadCharacterIntoWorkbench(characterId, sourceId) {
+    const result = await attempt(async () => {
+      await _requireTypedEditsSaved(get, characterId)
+      await _requireTypedEditsSaved(get, sourceId)
+      return api.flistWorkbenchLoadCharacter(characterId, sourceId)
+    })
+    if (!result.ok) return result
+    _showWorkbench(get, set, characterId, {
+      kind: 'written',
+      label: 'load',
+      payload: result.value.payload as WorkingPayload,
+      etag: result.value.etag
+    })
+    void get().flistLoadWorkbenchInfo(characterId)
+    // The Backup kept and the copied image files belong in the lists.
+    await get().flistLoadArchive(characterId)
+    return { ok: true, value: null }
+  },
+
+  selectCharacter(name, id) {
     // Picking a real character leaves the Foreign slot. What the slot
     // holds is kept, so going back to it shows the same profile again
     // without another F-list call.
-    get().setActiveCharacter(name)
+    // A Local character has no Logs, whatever a Log folder is called.
+    get().setActiveCharacter(isLocalCharacter(id) ? null : name)
     get().foreignLeaveSlot()
     // Close any open Browse-Backup view on a character pick — the
     // sidebar Backups list is now showing a different character's
@@ -1942,8 +2019,10 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
     // roster entry that has an F-list id. Keeps the one-active-character
     // mental model coherent — the same selection drives both the logs
     // filter and the F-list zone's Live/Backup docs.
-    const match = get().flistRoster.find(
-      (r) => r.name.toLowerCase() === name.toLowerCase()
+    const match = get().flistRoster.find((r) =>
+      isLocalCharacter(id)
+        ? r.id === id
+        : !r.is_local && r.name.toLowerCase() === name.toLowerCase()
     )
     if (match && match.id !== null) {
       const id = String(match.id)
@@ -1990,7 +2069,7 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
       // stale red banner that survives sign-in (the sign-in handler
       // clears these, but better not to set them in the first place).
       const sessionActive = get().flistSession.active
-      if (sessionActive && ageSec >= STALE_AGE_SEC && !pullInFlight) {
+      if (sessionActive && !match.is_local && ageSec >= STALE_AGE_SEC && !pullInFlight) {
         void get().flistPullCharacter(match.name, id)
       }
     } else if (get().flistActiveCharacterId !== null) {

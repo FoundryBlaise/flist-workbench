@@ -46,7 +46,9 @@ def list_characters(
 
     Characters with a local archive can be edited; ones that only
     appear in the F-Chat logs can be read about but have no profile
-    stored yet (pull_character fixes that).
+    stored yet (pull_character fixes that). `is_local` marks a Local
+    character: it exists only in the app, so it has a Workbench but no
+    Live, no Pull and no Logs.
     """
     import flist_api
     from logs import LogDirError
@@ -61,12 +63,13 @@ def list_characters(
                 "name": row.get("name"),
                 "id": cid,
                 "has_archive": True,
+                "is_local": bool(row.get("is_local")),
                 "last_pulled_at": row.get("last_pulled_at"),
                 "backup_count": row.get("backup_count"),
             }
         )
 
-    known = {str(r["name"]).lower() for r in rows if r.get("name")}
+    known = {str(r["name"]).lower() for r in rows if r.get("name") and not r["is_local"]}
     if include_log_only:
         try:
             for char in list_log_characters():
@@ -86,7 +89,9 @@ def list_characters(
     on_account = {str(c.get("name", "")).lower() for c in (account or [])}
     for row in rows:
         if row.get("name"):
-            row["on_account"] = str(row["name"]).lower() in on_account
+            row["on_account"] = (
+                not row.get("is_local") and str(row["name"]).lower() in on_account
+            )
 
     rows.sort(key=lambda r: str(r.get("name") or "").lower())
     rows, paged = page(rows, offset=offset, limit=limit, cap=MAX_CHARACTERS)
@@ -534,7 +539,7 @@ def list_backups(
 
     Each entry says what it holds, `source`: `live` or `workbench`
     (`unknown` for older Backups), and why it was made, `occasion`:
-    `manual`, `before-upload`, `before-restore`, `before-replace`,
+    `manual`, `before-upload`, `before-restore`, `before-replace`, `before-load`,
     `migration` or `backup-all` (null for older Backups).
 
     Backups include images and the avatar. load_backup_into_workbench

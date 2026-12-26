@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { selectWorkingSlot, useStore } from '../../state'
 import { ContextMenu } from '../../components/ContextMenu'
 import { ConfirmModal } from '../../components/ConfirmModal'
+import { isLocalCharacter } from '../../lib/localCharacter'
+import { LoadCharacterDialog } from '../sidebar/LocalCharacterDialogs'
 
 function relativeTime(epoch: number | null | undefined): string {
   if (!epoch) return 'never'
@@ -57,12 +59,16 @@ export function FlistCharacterZone() {
   // as a ConfirmModal before the reset runs — the bench only reaches here
   // when it actually differs from Live, so confirming is never a no-op.
   const [confirmReset, setConfirmReset] = useState(false)
+  const [loadOpen, setLoadOpen] = useState(false)
   // A reset armed for one character must not run on the next.
   useEffect(() => {
     setConfirmReset(false)
+    setLoadOpen(false)
   }, [activeId])
 
-  if (!session.active || !activeId) return null
+  // A Local character needs no F-list session.
+  const isLocal = isLocalCharacter(activeId)
+  if (!activeId || (!session.active && !isLocal)) return null
 
   const entry = roster.find((r) => String(r.id ?? '') === activeId)
   const name = entry?.name ?? 'Selected character'
@@ -102,7 +108,7 @@ export function FlistCharacterZone() {
     // The bench is the only editable copy, so local changes are exactly
     // the paths the user has touched — same guard the Profile-fields tab
     // uses for its "Reset to Live" affordance.
-    const hasLocalChanges = Boolean(workingSlot && workingSlot.overlay.length > 0)
+    const hasLocalChanges = !isLocal && Boolean(workingSlot && workingSlot.overlay.length > 0)
     return [
       {
         // What this saves is the bench, not the website — so no pull.
@@ -111,7 +117,7 @@ export function FlistCharacterZone() {
         // for a backup that is purely local.
         label: 'Back up the Workbench',
         onSelect: () => {
-          void backupCharacter(name, { pull: false })
+          void backupCharacter(name, { pull: false, id: activeId })
         }
       },
       ...(hasLocalChanges
@@ -137,6 +143,11 @@ export function FlistCharacterZone() {
     <div className="flist-zone" data-testid="flist-zone">
       <div className="flist-zone-header">
         <span className="flist-zone-name">{name}</span>
+        {isLocal && (
+          <span className="local-badge" title="Exists only in this app, not on F-list">
+            Local
+          </span>
+        )}
         {entry?.on_account && (
           <button
             type="button"
@@ -197,7 +208,7 @@ export function FlistCharacterZone() {
             Workbench never writes to f-list.net, so every finished
             profile ends with a trip to the site — and finding that
             page meant copying a character id out of a URL. */}
-        <button
+        {!isLocal && <button
           type="button"
           className="flist-zone-openflist"
           onClick={() => {
@@ -212,14 +223,25 @@ export function FlistCharacterZone() {
           data-testid="flist-zone-openflist"
         >
           Open on F-list ↗
-        </button>
+        </button>}
+        {(hasLive || isLocal) && (
+          <button
+            type="button"
+            className="flist-zone-openflist"
+            onClick={() => setLoadOpen(true)}
+            title="Replace this Workbench with a copy of another of your characters"
+            data-testid="flist-zone-load-character"
+          >
+            Load a character…
+          </button>
+        )}
       </div>
       {/* Two rows, always the same two: what F-list has, and the copy
           you edit. The tree used to list several named drafts with one
           of them active, which is the arrangement testers could not
           explain — not the wording. */}
       <ul className="flist-zone-sets" data-testid="flist-zone-sets">
-        <li
+        {!isLocal && <li
           className={`flist-zone-setrow flist-zone-from-flist${
             viewingFlist ? ' is-active' : ''
           }${hasLive ? '' : ' is-empty'}`}
@@ -256,11 +278,11 @@ export function FlistCharacterZone() {
               ) : null}
             </span>
           </div>
-        </li>
+        </li>}
 
         {hasLive && <li className="flist-zone-sep" aria-hidden="true" />}
 
-        {hasLive && (
+        {(hasLive || isLocal) && (
           <li
             className={`flist-zone-setrow flist-zone-workbench${
               viewingWorkbench ? ' is-active' : ''
@@ -313,6 +335,13 @@ export function FlistCharacterZone() {
             }
           ]}
           onClose={() => setFromFlistCtx(null)}
+        />
+      )}
+      {loadOpen && (
+        <LoadCharacterDialog
+          characterId={activeId}
+          name={name}
+          onClose={() => setLoadOpen(false)}
         />
       )}
       {confirmReset && (

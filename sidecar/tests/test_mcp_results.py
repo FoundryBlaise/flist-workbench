@@ -355,6 +355,23 @@ async def _(session, _dir):  # noqa: ANN001, ANN202
     )
 
 
+@writes("create_local_character")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    return await _call(session, "create_local_character", name="Sketch", copy_from=CHAR)
+
+
+@writes("load_character_into_workbench")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    await _call(session, "create_local_character", name="Sketch")
+    return await _call(
+        session,
+        "load_character_into_workbench",
+        character=CHAR,
+        source_character="Sketch",
+        confirm=True,
+    )
+
+
 @writes("move_images_to_gallery_tab")
 async def _(session, _dir):  # noqa: ANN001, ANN202
     made = await _call(

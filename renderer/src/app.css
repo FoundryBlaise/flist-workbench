@@ -5798,3 +5798,26 @@ body {
   display: inline-flex;
   justify-content: center;
 }
+
+/* Local characters: the badge beside their name, and their dialogs. */
+.local-badge {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--accent, #569cd6);
+  border-radius: 8px;
+  color: var(--accent, #569cd6);
+  font-size: 10px;
+  font-weight: normal;
+  line-height: 1.3;
+}
+.local-character-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.local-character-field select {
+  flex: 1;
+  min-width: 0;
+}

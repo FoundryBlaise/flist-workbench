@@ -18,6 +18,7 @@ import archive_registry
 import archive_workbench
 import flist_activity
 import logs as log_store
+from archive_errors import LocalHasNoLive
 from refusals import Refusal
 
 #: What a read's `source` argument names to address the read-only
@@ -288,6 +289,8 @@ def load_payload(target: WorkbenchOrLive) -> dict[str, Any]:
     """Read the payload behind a resolved Workbench or Live."""
     if target.is_live:
         live = archive_live.read_live(target.character.id)
+        if live is None and archive_registry.is_local(target.character.id):
+            raise LocalHasNoLive()
         if live is None:
             raise ToolError(
                 "no_live",

@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 import archive_registry
+from archive_errors import LocalHasNoLive, NoLive
 from services import events
 
 
@@ -40,6 +41,14 @@ def read_live(character_id: int | str) -> dict[str, Any] | None:
         return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def no_live(character_id: int | str, message: str) -> NoLive:
+    """The refusal of something that needs a Live: `message` for a
+    character that could still be pulled, its own for a Local one."""
+    if archive_registry.is_local(character_id):
+        return LocalHasNoLive()
+    return NoLive(message)
 
 
 # Fields that are not F-list-side state: the Pull stamps `fetched_at`

@@ -1,3 +1,4 @@
+import { isLocalCharacter } from '../../lib/localCharacter'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { selectWorkingSlot, useStore } from '../../state'
 import { pathLookup } from '../../state/flist'
@@ -191,15 +192,17 @@ export function ProfileFieldsTab({ characterId }: { characterId: string }) {
           >
             Collapse all
           </button>
-          <button
-            type="button"
-            className="profile-fields-reset"
-            data-testid="profile-fields-reset"
-            disabled={slot.overlay.length === 0}
-            onClick={() => setResetConfirm(true)}
-          >
-            Reset to Live
-          </button>
+          {!isLocalCharacter(characterId) && (
+            <button
+              type="button"
+              className="profile-fields-reset"
+              data-testid="profile-fields-reset"
+              disabled={slot.overlay.length === 0}
+              onClick={() => setResetConfirm(true)}
+            >
+              Reset to Live
+            </button>
+          )}
         </div>
       </div>
 
