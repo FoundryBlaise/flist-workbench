@@ -109,7 +109,11 @@ export function DiffRow({
             type="button"
             className="diff-row-reset"
             onClick={onReset}
-            title={`Reset this row to ${rightLabel}`}
+            title={
+              row.category === 'gallery_tab'
+                ? `Reset all Gallery tabs to ${rightLabel}`
+                : `Reset this row to ${rightLabel}`
+            }
             data-testid={`diff-row-reset-${row.path}`}
           >
             ↺ Reset
@@ -156,6 +160,13 @@ function ImageDiffCell({
       />
       <div className="diff-image-cell__meta">
         <div className="diff-image-cell__pos">#{side.position + 1}</div>
+        {side.tab !== null && (
+          <div
+            className={`diff-image-cell__tab${side.tabMoved ? ' diff-image-cell__tab--moved' : ''}`}
+          >
+            {side.tab}
+          </div>
+        )}
         {side.description && (
           <div
             className="diff-image-cell__caption"

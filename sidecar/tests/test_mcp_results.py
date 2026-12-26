@@ -348,6 +348,31 @@ async def _(session, _dir):  # noqa: ANN001, ANN202
     return await _call(session, "wipe_search_index", confirm=True)
 
 
+@writes("set_gallery_tabs")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    return await _call(
+        session, "set_gallery_tabs", character=CHAR, tabs=[{"name": "Portraits"}]
+    )
+
+
+@writes("move_images_to_gallery_tab")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    made = await _call(
+        session,
+        "set_gallery_tabs",
+        character=CHAR,
+        tabs=[{"name": "Portraits"}, {"name": "Sketches"}],
+    )
+    await _call(session, "add_image", character=CHAR, image_id="7")
+    return await _call(
+        session,
+        "move_images_to_gallery_tab",
+        character=CHAR,
+        image_ids=["7"],
+        gallery_id=made["gallery_tabs"][1]["gallery_id"],
+    )
+
+
 @writes("export_upload_zip")
 async def _(session, data_dir):  # noqa: ANN001, ANN202
     return await _call(
@@ -475,7 +500,7 @@ def _required_arguments(schema: dict[str, Any]) -> dict[str, Any]:
         kind = spec.get("type") or spec["anyOf"][0]["type"]
         if kind == "array":
             strings = spec.get("items", {}).get("type") == "string"
-            arguments[name] = ["no such thing"] if strings else [{"source_path": "nowhere.png"}]
+            arguments[name] = ["no such thing"] if strings else [{"source_path": "nowhere.png", "name": "x"}]
         else:
             arguments[name] = _PLACEHOLDER[kind]
     return arguments

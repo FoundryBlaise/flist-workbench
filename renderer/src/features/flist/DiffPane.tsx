@@ -19,6 +19,7 @@ const CATEGORY_LABEL: Record<DiffCategory, string> = {
   infotag: 'Profile fields',
   custom_kink: 'Custom kinks',
   standard_kink: 'Standard kinks',
+  gallery_tab: 'Gallery tabs',
   image: 'Images'
 }
 
@@ -28,6 +29,7 @@ const CATEGORY_ORDER: DiffCategory[] = [
   'infotag',
   'custom_kink',
   'standard_kink',
+  'gallery_tab',
   'image'
 ]
 
@@ -47,6 +49,7 @@ export function DiffPane({ characterId }: { characterId: string }) {
   const resetField = useStore((s) => s.flistResetWorkingField)
   const resetCustomKink = useStore((s) => s.flistCustomKinksResetField)
   const resetImageRow = useStore((s) => s.flistResetImageRow)
+  const resetGalleryTabs = useStore((s) => s.flistResetGalleryTabs)
   const resetToSource = useStore((s) => s.flistDiffResetToSource)
 
   const [showUnchanged, setShowUnchanged] = useState(false)
@@ -198,7 +201,7 @@ export function DiffPane({ characterId }: { characterId: string }) {
     const w = r.workingValue as ImageDiffSide | undefined
     const rv = r.rightValue as ImageDiffSide | undefined
     if (!w || !rv || !w.present || !rv.present) return false
-    if (w.description !== rv.description) return false
+    if (w.description !== rv.description || w.tabMoved) return false
     return w.orderRank !== rv.orderRank
   }
   const orderOnlyRows = visibleRows.filter(isOrderOnly)
@@ -218,6 +221,10 @@ export function DiffPane({ characterId }: { characterId: string }) {
     if (row.category === 'image') {
       const imageId = row.path.slice('images.'.length)
       resetImageRow(characterId, imageId)
+      return
+    }
+    if (row.category === 'gallery_tab') {
+      resetGalleryTabs(characterId)
       return
     }
     if (row.path.startsWith('custom_kinks.')) {

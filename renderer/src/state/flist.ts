@@ -15,6 +15,7 @@
 // thin.
 
 import type { InlineImage } from '../lib/api'
+import { readGallery } from './gallery'
 
 export type WorkingPayload = Record<string, unknown> & {
   _schema_version?: number
@@ -23,8 +24,15 @@ export type WorkingPayload = Record<string, unknown> & {
 
 export type FlistSaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
-/** One image on a Workbench's gallery, as its payload holds it. */
-export type GalleryRow = { image_id: string; description: string; sort_order: number }
+/** One image on a Workbench's gallery, as its payload holds it.
+ *  `gallery_id` names its Gallery tab: null without tabs, left out while
+ *  the tabs are unknown (state/gallery.ts). */
+export type GalleryRow = {
+  image_id: string
+  description: string
+  sort_order: number
+  gallery_id?: string | null
+}
 
 /** A payload's gallery rows: those that name an image; none when it has
  *  no gallery. */
@@ -71,6 +79,7 @@ export const WORKING_CONTAINER_KEYS = [
   'kinks',
   'custom_kinks',
   'images',
+  'galleries',
   'inlines'
 ] as const
 
@@ -183,7 +192,7 @@ export function seedWorkingFromLive(live: Record<string, unknown>): WorkingPaylo
     }
   }
   for (const key of WORKING_CONTAINER_KEYS) {
-    if (key === 'character') continue
+    if (key === 'character' || key === 'galleries') continue
     const value = (live as Record<string, unknown>)[key]
     if (value === undefined) continue
     // F-list returns `kinks: []` when nothing's set (probe-verified
@@ -195,38 +204,15 @@ export function seedWorkingFromLive(live: Record<string, unknown>): WorkingPaylo
       continue
     }
     // v4: gallery is image_id-keyed. Live carries
-    // {image_id, extension, description, sort_order} per entry — we keep
-    // image_id + description + sort_order; the extension lives on disk
+    // {image_id, extension, description, sort_order, gallery_id} per
+    // entry — we keep all but the extension, which lives on disk
     // (images/<image_id>.<ext>) so the renderer can resolve thumbnails
     // without it. Local synthetic ids (`local-<sha8>`) get added later
     // when the user drags a pool-only image into the gallery.
     if (key === 'images' && Array.isArray(value)) {
-      const gallery: { image_id: string; description: string; sort_order: number }[] = []
-      for (const entry of value as unknown[]) {
-        if (!entry || typeof entry !== 'object') continue
-        const e = entry as {
-          image_id?: unknown
-          id?: unknown
-          description?: unknown
-          sort_order?: unknown
-        }
-        const iid = e.image_id ?? e.id
-        if (iid === null || iid === undefined) continue
-        const sortRaw = e.sort_order
-        const sort =
-          typeof sortRaw === 'number'
-            ? sortRaw
-            : typeof sortRaw === 'string' && sortRaw !== ''
-              ? Number(sortRaw)
-              : gallery.length
-        gallery.push({
-          image_id: String(iid),
-          description: typeof e.description === 'string' ? e.description : '',
-          sort_order: Number.isFinite(sort) ? (sort as number) : gallery.length
-        })
-      }
-      gallery.sort((a, b) => a.sort_order - b.sort_order)
-      out.images = gallery
+      const { rows, tabs } = readGallery(live)
+      out.images = rows
+      if (tabs) out.galleries = tabs
       continue
     }
     out[key] = value

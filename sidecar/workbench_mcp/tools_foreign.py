@@ -24,6 +24,7 @@ from collections.abc import Callable
 from typing import Any
 
 import flist_api
+import gallery_tabs
 from services import foreign as foreign_service
 
 from ._context import ToolError, audit
@@ -41,6 +42,7 @@ _REPORTED_KEYS = frozenset(
         "kinks",
         "custom_kinks",
         "images",
+        "galleries",
         "custom_title",
         "created_at",
         "updated_at",
@@ -234,6 +236,7 @@ def _profile_out(result: dict[str, Any], *, include_description: bool) -> dict[s
         "kink_count": len(profile.get("kinks") or {}),
         "custom_kink_count": len(profile.get("custom_kinks") or {}),
         "image_count": len(profile.get("images") or []),
+        "gallery_tabs": [t["name"] for t in gallery_tabs.tabs_of(profile) or []],
         "description_length": len(description),
         "from_cache": result["from_cache"],
         "fetched_at": result.get("fetched_at"),

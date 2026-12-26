@@ -22,6 +22,7 @@ import { api } from '../../lib/api'
 import { bbcodeToHtml, type InlinesManifest } from '../../lib/bbcode'
 import { bbcodeExtensions } from '../../lib/bbcode/codemirror'
 import { useStore } from '../../state'
+import { readGallery } from '../../state/gallery'
 import { PreviewThemeSwitch } from '../editor/PreviewThemeSwitch'
 import { resolveInfotagDescriptors } from '../flist/infotagsResolver'
 import { InfotagFieldShell } from '../flist/infotagFields/TextField'
@@ -34,6 +35,7 @@ import {
   sortUnifiedKinks
 } from '../flist/kinksUnified'
 import { KinkColumns } from '../flist/KinkColumns'
+import { activeTab, GalleryTabStrip, tabCounts } from '../flist/GalleryTabBar'
 
 type Mapping = Record<string, unknown> | null
 
@@ -313,19 +315,10 @@ export function ForeignImagesPane({
   profile: ForeignProfilePayload
   characterName: string
 }) {
-  const images = Array.isArray(profile.images) ? profile.images : []
-  const rows = images
-    .map((entry) => {
-      const img = asRecord(entry)
-      const id = img.image_id ?? img.id
-      if (id == null) return null
-      return {
-        id: String(id),
-        description:
-          typeof img.description === 'string' ? img.description : ''
-      }
-    })
-    .filter((row): row is { id: string; description: string } => row !== null)
+  const { rows, tabs } = useMemo(() => readGallery(profile), [profile])
+  const [pickedTab, setPickedTab] = useState<string | null>(null)
+  const tab = activeTab(tabs, pickedTab)
+  const shown = tab ? rows.filter((r) => r.gallery_id === tab.gallery_id) : rows
 
   if (rows.length === 0) {
     return (
@@ -338,9 +331,17 @@ export function ForeignImagesPane({
 
   return (
     <div className="foreign-images-pane">
+      {tab && tabs && (
+        <GalleryTabStrip
+          tabs={tabs}
+          active={tab.gallery_id}
+          counts={tabCounts(rows)}
+          onSelect={setPickedTab}
+        />
+      )}
       <div className="foreign-images" data-testid="foreign-images">
-        {rows.map((row) => (
-          <figure key={row.id} className="foreign-image">
+        {shown.map((row) => (
+          <figure key={row.image_id} className="foreign-image">
             {/* Loaded eagerly, all of them. Gallery images come off
                 static.f-list.net through the sidecar, which caps
                 concurrency rather than pacing — a separate budget from
@@ -348,8 +349,8 @@ export function ForeignImagesPane({
                 gallery costs nothing against the quota that decides
                 how many profiles can be opened. */}
             <img
-              src={api.foreignImageUrl(characterName, row.id)}
-              alt={row.description || `Gallery image ${row.id}`}
+              src={api.foreignImageUrl(characterName, row.image_id)}
+              alt={row.description || `Gallery image ${row.image_id}`}
             />
             {row.description.trim() && (
               <figcaption>{row.description}</figcaption>

@@ -18,6 +18,7 @@ import archive_images
 import archive_live
 import archive_registry
 import archive_workbench
+import gallery_tabs
 import atomic_write
 import backup_origin
 from archive_errors import NoLive, WorkbenchConflict, WorkbenchNotKept
@@ -257,6 +258,9 @@ def _live_to_zip_payload(live: dict[str, Any]) -> dict[str, Any]:
             row.setdefault("position", index)
             gallery.append(row)
     out["images"] = gallery
+    if "galleries" in live:
+        out["galleries"] = live["galleries"]
+    gallery_tabs.normalise(out)
     return out
 
 

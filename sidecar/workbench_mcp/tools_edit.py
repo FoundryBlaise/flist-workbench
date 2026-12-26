@@ -22,6 +22,7 @@ import archive_images
 import archive_workbench
 import backup_origin
 import bbcode_rules
+import gallery_tabs
 
 from ._context import (
     ResolvedCharacter,
@@ -739,7 +740,9 @@ def reorder_images(
 ) -> dict[str, Any]:
     """Set the order images appear in on the profile.
 
-    Every image currently on the profile has to appear exactly once.
+    Every image currently on the profile has to appear exactly once. With
+    Gallery tabs, this orders the images inside each tab; `order` in the
+    result runs tab by tab. move_images_to_gallery_tab moves between tabs.
     """
     from services import payload_ops
 
@@ -763,14 +766,89 @@ def reorder_images(
                 + ", ".join(sorted(missing))
             )
         by_id = {r["image_id"]: r for r in rows}
-        return payload_ops.EditResult(
-            etag="",
-            changed=payload_ops.set_gallery(payload, [by_id[i] for i in wanted]),
-        )
+        changed = payload_ops.set_gallery(payload, [by_id[i] for i in wanted])
+        order = [r["image_id"] for r in payload_ops.gallery(payload)]
+        return payload_ops.EditResult(etag="", changed=changed, detail={"order": order})
 
-    _apply(target, mutate)
+    result = _apply(target, mutate)
     audit("reorder_images", character=target.name)
-    return {"character": target.name, "order": wanted}
+    return {"character": target.name, "order": result.detail["order"]}
+
+
+class GalleryTabEntry(BaseModel):
+    """One Gallery tab for `set_gallery_tabs`."""
+
+    name: str
+    gallery_id: str | None = None
+
+
+@tool(tags=TAG_CHARACTER, title="Set the Gallery tabs")
+def set_gallery_tabs(
+    character: str,
+    tabs: list[GalleryTabEntry],
+    move_images_to: str | None = None,
+) -> dict[str, Any]:
+    """Create, rename, reorder and delete Gallery tabs in one go: `tabs` is
+    the whole list as it should be, in order. Give each existing tab its
+    `gallery_id` from list_images; an entry without one is a new tab. A
+    tab left out is deleted, its images stay on the profile and go to
+    `move_images_to`, a listed tab's gallery_id or, for a new one, its
+    name. A gallery's first tab takes all its images, and an empty list
+    turns tabs off. At most 10 tabs, names up to 40 characters.
+
+    When the tabs are unknown (`gallery_tabs` is null in list_images),
+    pull first: otherwise an Upload replaces the tabs the profile may
+    have on F-list.
+    """
+    from services import payload_ops
+
+    wanted = [(tab.gallery_id, tab.name) for tab in tabs]
+    return _edit_tabs(
+        "set_gallery_tabs",
+        character,
+        lambda p: payload_ops.EditResult(
+            etag="", changed=payload_ops.set_tabs(p, wanted, move_images_to)
+        ),
+    )
+
+
+@tool(tags=TAG_CHARACTER, title="Move images to a Gallery tab")
+def move_images_to_gallery_tab(
+    character: str, image_ids: list[str], gallery_id: str
+) -> dict[str, Any]:
+    """Move images on the profile to the end of a Gallery tab, in the
+    order given."""
+    from services import payload_ops
+
+    return _edit_tabs(
+        "move_images_to_gallery_tab",
+        character,
+        lambda p: payload_ops.EditResult(
+            etag="", changed=payload_ops.move_to_tab(p, image_ids, gallery_id)
+        ),
+    )
+
+
+def _edit_tabs(name: str, character: str, mutate) -> dict[str, Any]:  # noqa: ANN001
+    """One Gallery tab edit, answered with the tabs as they are now and
+    how many images each holds."""
+    from services import payload_ops
+
+    target = _writable(character)
+    tabs: list[dict[str, Any]] = []
+
+    def edit(payload: dict[str, Any]) -> payload_ops.EditResult:
+        result = mutate(payload)
+        rows = payload_ops.gallery(payload)
+        tabs[:] = [
+            {**tab, "images": sum(r["gallery_id"] == tab["gallery_id"] for r in rows)}
+            for tab in gallery_tabs.tabs_of(payload) or []
+        ]
+        return result
+
+    _apply(target, edit)
+    audit(name, character=target.name)
+    return {"character": target.name, "gallery_tabs": tabs}
 
 
 @tool(tags=TAG_CHARACTER, title="Remove an image from the profile")
@@ -931,9 +1009,11 @@ def add_image(
     character: str,
     image_id: str,
     description: str = "",
+    gallery_id: str | None = None,
 ) -> dict[str, Any]:
     """Add an image that is already in the character's image folder to
-    the profile gallery, at the end.
+    the profile gallery, at the end. With Gallery tabs, `gallery_id`
+    names the tab; the first one is the default.
 
     `list_images` shows what is available under `not_on_profile`.
     """
@@ -964,9 +1044,10 @@ def add_image(
                 "sort_order": len(rows),
             }
         )
-        return payload_ops.EditResult(
-            etag="", changed=payload_ops.set_gallery(payload, rows)
-        )
+        changed = payload_ops.set_gallery(payload, rows)
+        if gallery_id is not None:
+            changed = payload_ops.move_to_tab(payload, [str(image_id)], gallery_id)
+        return payload_ops.EditResult(etag="", changed=changed)
 
     _apply(target, mutate)
     audit("add_image", character=target.name, image_id=image_id)
@@ -1091,9 +1172,9 @@ def _import_batch(
                         else rows[slot]["description"]
                     )
                     rows[slot] = {
+                        **rows[slot],
                         "image_id": new_id,
                         "description": description,
-                        "sort_order": rows[slot]["sort_order"],
                     }
                     replaced[index] = old_id
                 elif add_to_gallery and not any(r["image_id"] == new_id for r in rows):

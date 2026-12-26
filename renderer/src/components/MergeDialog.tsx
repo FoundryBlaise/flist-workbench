@@ -3,6 +3,7 @@ import { useStore } from '../state'
 import {
   CUSTOM_KINK_ORDER,
   GALLERY_ORDER,
+  IMAGE_TAB,
   fieldValue,
   splitField,
   type MergeSide
@@ -172,7 +173,12 @@ function fieldNamer(mapping: Record<string, unknown> | null): FieldNames {
           : `Custom kink ${id}`
       }
       case 'images':
-        return id.startsWith('local-') ? `Local image ${id.slice(6)}` : `Image ${id}`
+      case IMAGE_TAB: {
+        const image = id.startsWith('local-') ? `Local image ${id.slice(6)}` : `Image ${id}`
+        return top === IMAGE_TAB ? `Gallery tab of ${image[0].toLowerCase()}${image.slice(1)}` : image
+      }
+      case 'galleries':
+        return 'Gallery tabs'
       case 'settings':
         return 'Profile settings'
       default:
@@ -201,7 +207,7 @@ function preview(field: string, value: unknown, names: FieldNames): string {
     return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}…` : text
   }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (Array.isArray(value)) return value.join(', ')
+  if (Array.isArray(value)) return value.join(', ') || 'None'
   const v = value as { name?: unknown; description?: unknown; choice?: unknown; _deleted?: unknown }
   if (splitField(field).top === 'images') {
     return typeof v.description === 'string' && v.description

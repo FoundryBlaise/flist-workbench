@@ -45,6 +45,14 @@ import {
   type UndoHost
 } from '../undo'
 import type { UndoAction } from '../../lib/undoRedo'
+import {
+  galleryTabs,
+  matchTabs,
+  readGallery,
+  takeTabs,
+  withGallery,
+  type GalleryTab
+} from '../gallery'
 import { mergeWorkbench, type MergeSide } from '../merge'
 import type { State } from '../../state'
 import type { SliceCreator } from './slice'
@@ -193,8 +201,9 @@ export type WorkbenchSlice = WorkbenchState & {
     imageId: string
   ) => void
   /** Append several images to the gallery in the order given, as one
-   *  change (one undo entry). Ids already in the gallery are skipped. */
-  flistAddImagesToProfile: (characterId: string, imageIds: string[]) => void
+   *  change (one undo entry). Ids already in the gallery are skipped.
+   *  `tabId` is the Gallery tab they go to; the first by default. */
+  flistAddImagesToProfile: (characterId: string, imageIds: string[], tabId?: string | null) => void
   /** Drop `imageId` from working.json's gallery (move profile→pool).
    *  The file stays in the pool — flistTrashImages moves it to the Trash. */
   flistMoveImageToPool: (
@@ -202,11 +211,12 @@ export type WorkbenchSlice = WorkbenchState & {
     imageId: string
   ) => void
   /** `typing` names the caption typed in (`images.<id>.description`):
-   *  keystrokes in it without a pause are one undo entry. */
+   *  keystrokes in it without a pause are one undo entry. `tabs` sets
+   *  the Gallery tabs in the same change; without it they stay. */
   flistSetGalleryImages: (
     characterId: string,
-    images: { image_id: string; description: string; sort_order: number }[],
-    opts?: { typing?: string }
+    images: GalleryRow[],
+    opts?: { typing?: string; tabs?: GalleryTab[] | null }
   ) => void
   /** Load the editor with this character's working copy.
    *  Falls back to the Live description when no working copy exists
@@ -279,6 +289,9 @@ export type WorkbenchSlice = WorkbenchState & {
    *  add/remove/update the entry for `imageId` so working aligns with
    *  Live for that one image, leaving other gallery edits intact. */
   flistResetImageRow: (characterId: string, imageId: string) => void
+  /** Take the Gallery tabs of Live, and put every image that is on Live
+   *  back into its tab there. Captions and other images stay. */
+  flistResetGalleryTabs: (characterId: string) => void
   flistFlushWorking: (characterId: string) => Promise<void>
   /** Ctrl+Z on a Workbench: puts back the payload from before the
    *  character's last change, as an unsaved edit the autosave writes
@@ -1029,7 +1042,7 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
     get().flistAddImagesToProfile(characterId, [imageId])
   },
 
-  flistAddImagesToProfile(characterId, imageIds) {
+  flistAddImagesToProfile(characterId, imageIds, tabId) {
     const slot = get().flistWorking[characterId]
     if (!slot) return
     const images = [...galleryOf(slot)]
@@ -1039,7 +1052,12 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
         : Math.max(...images.map((e) => e.sort_order)) + 1
     for (const imageId of imageIds) {
       if (images.some((e) => e.image_id === imageId)) continue
-      images.push({ image_id: imageId, description: '', sort_order: nextOrder++ })
+      images.push({
+        image_id: imageId,
+        description: '',
+        sort_order: nextOrder++,
+        ...(tabId ? { gallery_id: tabId } : {})
+      })
     }
     if (images.length === galleryOf(slot).length) return
     get().flistSetGalleryImages(characterId, images)
@@ -1072,7 +1090,16 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
     _commit(get, set, characterId, {
       kind: 'edit',
       label: 'edit',
-      payload: { ...slot.payload, images, _overlay: _withOverlay(slot, ['images']) },
+      payload: {
+        ...withGallery(slot.payload, {
+          rows: images,
+          tabs: opts?.tabs === undefined ? galleryTabs(slot.payload) : opts.tabs
+        }),
+        _overlay: _withOverlay(
+          slot,
+          opts?.tabs === undefined ? ['images'] : ['images', 'galleries']
+        )
+      },
       typing: opts?.typing
     })
   },
@@ -1173,54 +1200,37 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
   flistResetImageRow(characterId, imageId) {
     const slot = get().flistWorking[characterId]
     if (!slot) return
-    const live = get().flistArchive[characterId]?.live ?? null
-    const readGallery = (payload: unknown): GalleryRow[] => {
-      if (!payload || typeof payload !== 'object') return []
-      const raw = (payload as { images?: unknown }).images
-      if (!Array.isArray(raw)) return []
-      const out: GalleryRow[] = []
-      for (const e of raw) {
-        if (!e || typeof e !== 'object') continue
-        const r = e as { image_id?: unknown; description?: unknown; sort_order?: unknown }
-        if (typeof r.image_id !== 'string') continue
-        const so =
-          typeof r.sort_order === 'number'
-            ? r.sort_order
-            : Number(r.sort_order ?? out.length) || out.length
-        out.push({
-          image_id: r.image_id,
-          description: typeof r.description === 'string' ? r.description : '',
-          sort_order: so
-        })
-      }
-      out.sort((a, b) => a.sort_order - b.sort_order)
-      return out
+    const live = readGallery(get().flistArchive[characterId]?.live)
+    const working = readGallery(slot.payload)
+    const target = live.rows.find((e) => e.image_id === imageId)
+    // Live doesn't have this image: reset drops it from the Workbench.
+    const rows = working.rows.filter((e) => e.image_id !== imageId)
+    if (target) {
+      // Live's position is authoritative for where the reset row lands,
+      // clamped so an out-of-range one still inserts at the tail; its
+      // Gallery tab is the Workbench's counterpart of the one on Live.
+      const insertAt = Math.max(0, Math.min(target.sort_order, rows.length))
+      const tab = matchTabs(live.tabs ?? [], working.tabs ?? []).get(target.gallery_id ?? '')
+      rows.splice(insertAt, 0, { ...target, gallery_id: tab ?? null })
     }
-    const liveGallery = readGallery(live)
-    const workingGallery = readGallery(slot.payload)
-    const target = liveGallery.find((e) => e.image_id === imageId)
-    let next: GalleryRow[]
-    if (!target) {
-      // Live doesn't have this image — reset = drop from working.
-      next = workingGallery.filter((e) => e.image_id !== imageId)
-    } else {
-      const without = workingGallery.filter((e) => e.image_id !== imageId)
-      // Live's position is authoritative for where the reset row lands.
-      // Clamp against the post-removal length so an out-of-range index
-      // still inserts at the tail rather than throwing.
-      const insertAt = Math.max(0, Math.min(target.sort_order, without.length))
-      next = [
-        ...without.slice(0, insertAt),
-        { ...target },
-        ...without.slice(insertAt)
-      ]
-    }
-    const renumbered = next.map((e, i) => ({ ...e, sort_order: i }))
     _commit(get, set, characterId, {
       kind: 'edit',
       label: 'edit',
-      payload: { ...slot.payload, images: renumbered, _overlay: _withOverlay(slot, ['images']) }
+      payload: {
+        ...withGallery(slot.payload, { rows, tabs: working.tabs }),
+        _overlay: _withOverlay(slot, ['images'])
+      }
     })
+  },
+
+  flistResetGalleryTabs(characterId) {
+    const slot = get().flistWorking[characterId]
+    if (!slot) return
+    const next = takeTabs(
+      readGallery(slot.payload),
+      readGallery(get().flistArchive[characterId]?.live)
+    )
+    get().flistSetGalleryImages(characterId, next.rows, { tabs: next.tabs })
   },
 
   flistResetWorkingField(characterId, path) {

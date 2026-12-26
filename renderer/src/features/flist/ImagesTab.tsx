@@ -2,6 +2,17 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { api, errorDetail, type FlistImageReferences } from '../../lib/api'
 import { WORKBENCH_UNDO_MARK } from '../../lib/undoRedo'
 import { selectWorkingSlot, useStore } from '../../state'
+import type { GalleryRow } from '../../state/flist'
+import {
+  addTab,
+  deleteTab,
+  moveToTab,
+  placeAt,
+  readGallery,
+  renameTab,
+  shiftTab,
+  type Gallery
+} from '../../state/gallery'
 import {
   DRAG_MIME_GALLERY_REORDER,
   DRAG_MIME_POOL_TO_PROFILE,
@@ -16,59 +27,11 @@ import {
   type Selection
 } from './imageSelection'
 import { FLIST_MAX_UPLOAD_BYTES, formatBytes, usageNotes } from './imageUsage'
+import { activeTab, DeleteTabModal, GalleryTabEditor, GalleryTabStrip, tabCounts } from './GalleryTabBar'
 import { ImagesConfirmModal } from './ImagesConfirmModal'
 import { ImagesTrash, trashEntryCount } from './ImagesTrash'
 
-type GalleryEntry = { image_id: string; description: string; sort_order: number }
-
-// Gallery entries live on the working copy under
-// `images: [{image_id, description, sort_order}]`. The accessor never
-// throws on an empty/malformed payload — it returns [].
-function galleryFromSlot(payload: unknown): GalleryEntry[] {
-  if (!payload || typeof payload !== 'object') return []
-  const raw = (payload as { images?: unknown }).images
-  if (!Array.isArray(raw)) return []
-  const out: GalleryEntry[] = []
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') continue
-    const e = entry as {
-      image_id?: unknown
-      description?: unknown
-      sort_order?: unknown
-    }
-    if (typeof e.image_id !== 'string') continue
-    const sort =
-      typeof e.sort_order === 'number'
-        ? e.sort_order
-        : typeof e.sort_order === 'string'
-          ? Number(e.sort_order)
-          : out.length
-    out.push({
-      image_id: e.image_id,
-      description: typeof e.description === 'string' ? e.description : '',
-      sort_order: Number.isFinite(sort) ? (sort as number) : out.length
-    })
-  }
-  out.sort((a, b) => a.sort_order - b.sort_order)
-  return out
-}
-
 const TOAST_MS = 5000
-
-function reorderGallery(
-  list: GalleryEntry[],
-  movedId: string,
-  targetId: string
-): GalleryEntry[] {
-  if (movedId === targetId) return list
-  const from = list.findIndex((e) => e.image_id === movedId)
-  const to = list.findIndex((e) => e.image_id === targetId)
-  if (from < 0 || to < 0) return list
-  const next = list.slice()
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved)
-  return next.map((e, i) => ({ ...e, sort_order: i }))
-}
 
 type PoolEntry = {
   image_id: string
@@ -90,7 +53,6 @@ export function ImagesTab({
   const loadCharacterImages = useStore((s) => s.flistLoadCharacterImages)
   const uploadImage = useStore((s) => s.flistUploadImage)
   const trashImages = useStore((s) => s.flistTrashImages)
-  const moveToProfile = useStore((s) => s.flistMoveImageToProfile)
   const moveToPool = useStore((s) => s.flistMoveImageToPool)
   const addToProfile = useStore((s) => s.flistAddImagesToProfile)
   const setGallery = useStore((s) => s.flistSetGalleryImages)
@@ -159,10 +121,34 @@ export function ImagesTab({
     return entry?.name ?? null
   }, [roster, characterId])
 
-  const gallery = useMemo(
-    () => (slot ? galleryFromSlot(slot.payload) : []),
-    [slot]
+  const whole = useMemo(() => readGallery(slot?.payload), [slot])
+  const gallery = whole.rows
+
+  // With Gallery tabs the pane shows one of them at a time.
+  const [pickedTab, setPickedTab] = useState<string | null>(null)
+  const [deletingTab, setDeletingTab] = useState<string | null>(null)
+  const [gallerySel, setGallerySel] = useState<Selection>(EMPTY_SELECTION)
+  const tab = activeTab(whole.tabs, pickedTab)
+  const tabId = tab?.gallery_id ?? null
+  const counts = useMemo(() => tabCounts(gallery), [gallery])
+  const shown = useMemo<GalleryRow[]>(
+    () => (tabId ? gallery.filter((e) => e.gallery_id === tabId) : gallery),
+    [gallery, tabId]
   )
+  const shownIds = useMemo(() => shown.map((e) => e.image_id), [shown])
+  useEffect(() => {
+    setGallerySel((s) => pruneSelection(s, shownIds))
+  }, [shownIds])
+  const saveTabs = (next: Gallery): void => {
+    if (next === whole) return
+    setGallery(characterId, next.rows, { tabs: next.tabs })
+  }
+  const moveToGalleryTab = (imageIds: string[], target: string): void => {
+    const next = moveToTab(whole, imageIds, target)
+    if (next === whole) return
+    setGallery(characterId, next.rows)
+    setGallerySel(EMPTY_SELECTION)
+  }
 
   const galleryImageIds = useMemo(
     () => new Set(gallery.map((e) => e.image_id)),
@@ -219,6 +205,8 @@ export function ImagesTab({
   useEffect(() => {
     setView('pool')
     setSel(EMPTY_SELECTION)
+    setPickedTab(null)
+    setDeletingTab(null)
   }, [characterId])
 
   const visiblePool = useMemo(
@@ -273,21 +261,11 @@ export function ImagesTab({
 
   // ---- gallery <-> pool moves (Ctrl+Z undoes them) ---------------------
   const handleMoveToPool = (imageId: string) => moveToPool(characterId, imageId)
-  const handleMoveToProfile = (imageId: string) => moveToProfile(characterId, imageId)
+  const handleMoveToProfile = (imageId: string) => addToProfile(characterId, [imageId], tabId)
 
   const moveGalleryEntry = (imageId: string, dir: -1 | 1) => {
-    const idx = gallery.findIndex((e) => e.image_id === imageId)
-    if (idx < 0) return
-    const target = idx + dir
-    if (target < 0 || target >= gallery.length) return
-    const next = gallery.slice()
-    const tmp = next[idx]
-    next[idx] = next[target]
-    next[target] = tmp
-    setGallery(
-      characterId,
-      next.map((e, i) => ({ ...e, sort_order: i }))
-    )
+    const target = shownIds[shownIds.indexOf(imageId) + dir]
+    if (target) setGallery(characterId, placeAt(whole, imageId, target).rows)
   }
 
   // A caption's keystrokes coalesce into one undo entry per pause or
@@ -320,7 +298,7 @@ export function ImagesTab({
   const addSelectedToGallery = () => {
     const ids = sel.ids
     if (!ids.length) return
-    addToProfile(characterId, ids)
+    addToProfile(characterId, ids, tabId)
     setSel(EMPTY_SELECTION)
   }
 
@@ -541,6 +519,54 @@ export function ImagesTab({
               {gallery.length} image{gallery.length === 1 ? '' : 's'}
             </span>
           </header>
+          {readOnly ? (
+            tab &&
+            whole.tabs && (
+              <GalleryTabStrip
+                tabs={whole.tabs}
+                active={tab.gallery_id}
+                counts={counts}
+                onSelect={setPickedTab}
+              />
+            )
+          ) : (
+            <GalleryTabEditor
+              tabs={whole.tabs}
+              active={tab}
+              counts={counts}
+              onSelect={setPickedTab}
+              onDropImage={(imageId, target) => moveToGalleryTab([imageId], target)}
+              onAdd={(name) => {
+                const next = addTab(whole, name)
+                saveTabs(next)
+                setPickedTab(next.tabs?.at(-1)?.gallery_id ?? null)
+              }}
+              onRename={(id, name) => saveTabs(renameTab(whole, id, name))}
+              onShift={(id, by) => saveTabs(shiftTab(whole, id, by))}
+              onDelete={setDeletingTab}
+            />
+          )}
+          {!readOnly && whole.tabs && whole.tabs.length > 1 && gallerySel.ids.length > 0 && (
+            <div className="flist-images-actionbar" data-testid="gallery-tabs-actionbar">
+              <span>{gallerySel.ids.length} selected</span>
+              <select
+                value=""
+                aria-label="Move the selected images to a Gallery tab"
+                onChange={(e) => moveToGalleryTab(gallerySel.ids, e.target.value)}
+              >
+                <option value="" disabled>
+                  Move to tab…
+                </option>
+                {whole.tabs
+                  .filter((t) => t.gallery_id !== tabId)
+                  .map((t) => (
+                    <option key={t.gallery_id} value={t.gallery_id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           {avatarUrl && (
             <div
               className="flist-images-avatar-slot"
@@ -562,7 +588,7 @@ export function ImagesTab({
             </div>
           )}
           <ol className="flist-images-gallery-list">
-            {gallery.map((entry, index) => (
+            {shown.map((entry, index) => (
               <li
                 key={entry.image_id}
                 className="flist-images-gallery-item"
@@ -592,10 +618,7 @@ export function ImagesTab({
                   if (!movedId || movedId === entry.image_id) return
                   e.preventDefault()
                   e.stopPropagation()
-                  setGallery(
-                    characterId,
-                    reorderGallery(gallery, movedId, entry.image_id)
-                  )
+                  setGallery(characterId, placeAt(whole, movedId, entry.image_id).rows)
                 }}
                 onKeyDown={(e) => {
                   if (readOnly) return
@@ -608,6 +631,22 @@ export function ImagesTab({
                   }
                 }}
               >
+                {!readOnly && whole.tabs && whole.tabs.length > 1 && (
+                  <input
+                    type="checkbox"
+                    className="flist-images-select"
+                    checked={gallerySel.ids.includes(entry.image_id)}
+                    onClick={(e) =>
+                      setGallerySel((s) =>
+                        e.shiftKey
+                          ? selectRange(s, entry.image_id, shownIds)
+                          : toggleSelected(s, entry.image_id)
+                      )
+                    }
+                    onChange={() => {}}
+                    aria-label={`Select ${entry.image_id}`}
+                  />
+                )}
                 <div className="flist-images-gallery-item__pos">{index + 1}</div>
                 <CharacterImageThumb
                   characterId={characterId}
@@ -640,7 +679,7 @@ export function ImagesTab({
                       type="button"
                       className="flist-images-gallery-item__btn"
                       onClick={() => moveGalleryEntry(entry.image_id, 1)}
-                      disabled={index === gallery.length - 1}
+                      disabled={index === shown.length - 1}
                       title="Move down (Alt+↓)"
                     >
                       ↓
@@ -666,9 +705,9 @@ export function ImagesTab({
                 )}
               </li>
             ))}
-            {!gallery.length && (
+            {!shown.length && (
               <li className="flist-images-gallery-empty">
-                Empty gallery.{' '}
+                {tab ? 'No images in this tab.' : 'Empty gallery.'}{' '}
                 {readOnly
                   ? ''
                   : 'Drag from the Pool, or use → on a Pool row to add.'}
@@ -721,6 +760,20 @@ export function ImagesTab({
             ✕
           </button>
         </div>
+      )}
+
+      {tab && deletingTab === tabId && (
+        <DeleteTabModal
+          tab={tab}
+          others={(whole.tabs ?? []).filter((t) => t !== tab)}
+          imageCount={shown.length}
+          onCancel={() => setDeletingTab(null)}
+          onConfirm={(moveTo) => {
+            setDeletingTab(null)
+            saveTabs(deleteTab(whole, tab.gallery_id, moveTo))
+            setPickedTab(moveTo)
+          }}
+        />
       )}
 
       {/* ---- Trash confirmation: what goes, and where it's still used ---- */}

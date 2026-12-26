@@ -1,57 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { selectWorkingSlot, useStore } from '../../state'
+import type { GalleryRow } from '../../state/flist'
+import { moveToTab, placeAt, readGallery } from '../../state/gallery'
 import { DRAG_MIME_GALLERY_REORDER } from './constants'
-
-type GalleryRow = {
-  image_id: string
-  description: string
-  sort_order: number
-}
-
-function reorderGallery(
-  list: GalleryRow[],
-  movedId: string,
-  targetId: string
-): GalleryRow[] {
-  if (movedId === targetId) return list
-  const from = list.findIndex((e) => e.image_id === movedId)
-  const to = list.findIndex((e) => e.image_id === targetId)
-  if (from < 0 || to < 0) return list
-  const next = list.slice()
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved)
-  return next.map((e, i) => ({ ...e, sort_order: i }))
-}
-
-function readGallery(payload: unknown): GalleryRow[] {
-  if (!payload || typeof payload !== 'object') return []
-  const raw = (payload as { images?: unknown }).images
-  if (!Array.isArray(raw)) return []
-  const out: GalleryRow[] = []
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') continue
-    const e = entry as {
-      image_id?: unknown
-      description?: unknown
-      sort_order?: unknown
-    }
-    if (typeof e.image_id !== 'string') continue
-    const sort =
-      typeof e.sort_order === 'number'
-        ? e.sort_order
-        : typeof e.sort_order === 'string'
-          ? Number(e.sort_order)
-          : out.length
-    out.push({
-      image_id: e.image_id,
-      description: typeof e.description === 'string' ? e.description : '',
-      sort_order: Number.isFinite(sort) ? (sort as number) : out.length
-    })
-  }
-  out.sort((a, b) => a.sort_order - b.sort_order)
-  return out
-}
+import { activeTab, GalleryTabStrip, tabCounts } from './GalleryTabBar'
 
 /**
  * Right-pane gallery preview shown when the Images tab is active.
@@ -71,9 +24,12 @@ export function GalleryPreviewPane() {
     characterId ? selectWorkingSlot(s, characterId) ?? null : null
   )
   const setGallery = useStore((s) => s.flistSetGalleryImages)
+  const whole = useMemo(() => readGallery(slot?.payload), [slot])
+  const [pickedTab, setPickedTab] = useState<string | null>(null)
+  const tab = activeTab(whole.tabs, pickedTab)
   const gallery = useMemo(
-    () => (slot ? readGallery(slot.payload) : []),
-    [slot]
+    () => (tab ? whole.rows.filter((r) => r.gallery_id === tab.gallery_id) : whole.rows),
+    [whole, tab]
   )
   // Reorder is only meaningful when there's an editable working slot
   // backing the gallery. Without one, the tile heap stays read-only.
@@ -107,7 +63,7 @@ export function GalleryPreviewPane() {
       </div>
     )
   }
-  if (!gallery.length) {
+  if (!whole.rows.length) {
     return (
       <div className="flist-gallery-preview flist-gallery-preview--empty">
         No images in this gallery yet. Add some from the Pool on the left
@@ -120,6 +76,20 @@ export function GalleryPreviewPane() {
     <>
       <div className="flist-gallery-preview" data-testid="flist-gallery-preview">
         <div className="flist-gallery-preview__heading">Images</div>
+        {tab && whole.tabs && (
+          <GalleryTabStrip
+            tabs={whole.tabs}
+            active={tab.gallery_id}
+            counts={tabCounts(whole.rows)}
+            onSelect={setPickedTab}
+            onDropImage={
+              reorderEnabled
+                ? (imageId, target) =>
+                    setGallery(characterId, moveToTab(whole, [imageId], target).rows)
+                : undefined
+            }
+          />
+        )}
         <ul className="flist-gallery-preview__heap">
           {gallery.map((row, i) => (
             <li
@@ -146,10 +116,7 @@ export function GalleryPreviewPane() {
                 if (!movedId || movedId === row.image_id) return
                 e.preventDefault()
                 e.stopPropagation()
-                setGallery(
-                  characterId,
-                  reorderGallery(gallery, movedId, row.image_id)
-                )
+                setGallery(characterId, placeAt(whole, movedId, row.image_id).rows)
               }}
             >
               <button

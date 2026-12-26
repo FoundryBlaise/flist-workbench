@@ -38,6 +38,7 @@ import archive_errors
 import archive_images
 import archive_live
 import archive_registry
+import archive_workbench
 import flist_activity
 import flist_api
 from refusals import INTERNAL_ERROR, CharacterBusy, JobNotFound
@@ -256,6 +257,11 @@ def _seal(cid: str, images: list[dict[str, str]], started_at: int) -> None:
         archive_images.repair_gallery(cid)
     except Exception as exc:  # noqa: BLE001 — never fail a pull
         print(f"gallery repair after pull failed: {exc}", file=sys.stderr)
+
+    try:
+        archive_workbench.take_tabs_from_live(cid)
+    except Exception as exc:  # noqa: BLE001 — never fail a pull
+        print(f"taking Gallery tabs from Live failed: {exc}", file=sys.stderr)
 
     # Seal the manifest: finished_at marks the loop ran to completion
     # (success or with per-image failures). The absence of this write

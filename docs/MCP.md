@@ -176,6 +176,11 @@ says what an Upload would change. `set_description` and
 end up less than half as long as it was, so a model cannot blank one
 by accident, with either.
 
+**Gallery tabs** — `list_images` shows them, `set_gallery_tabs` sets the
+whole list, `move_images_to_gallery_tab` sorts images into them. While
+they are unknown (a Workbench from before the app kept them), an Upload
+leaves the ones on F-list alone.
+
 **Images from elsewhere** — `import_images` copies files from folders
 you cleared under Settings → Security into a character's Pool, and can
 swap each one into the place of an existing gallery image
@@ -413,7 +418,7 @@ switch is off, which is the default: tools marked *Log text, opt-in*
 appear only once you turn it on. A test compares these tables with the
 server, so they cannot drift from it.
 
-### `/mcp`: 66 tools (62 while Log text is off)
+### `/mcp`: 68 tools (64 while Log text is off)
 
 | Tool | What it does |
 |---|---|
@@ -445,7 +450,9 @@ server, so they cannot drift from it.
 | `put_back_custom_kink` | Put back a custom kink delete_custom_kink removed. |
 | `reorder_custom_kinks` | Set the order of the custom kinks. |
 | `set_image_description` | Set the caption under a gallery image. |
-| `reorder_images` | Set the order of the gallery. |
+| `reorder_images` | Set the order of the gallery, inside each Gallery tab. |
+| `set_gallery_tabs` | Create, rename, reorder and delete Gallery tabs; no image is lost. |
+| `move_images_to_gallery_tab` | Move images on the profile into a Gallery tab. |
 | `add_image` | Put an image from the Pool onto the gallery. |
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
@@ -484,7 +491,7 @@ server, so they cannot drift from it.
 | `get_job` | Progress and result of a job started with `wait=false`. |
 | `cancel_job` | Stop a running job; what it already wrote stays. |
 
-### `/mcp/character`: 47 tools
+### `/mcp/character`: 49 tools
 
 | Tool | What it does |
 |---|---|
@@ -516,7 +523,9 @@ server, so they cannot drift from it.
 | `put_back_custom_kink` | Put back a custom kink delete_custom_kink removed. |
 | `reorder_custom_kinks` | Set the order of the custom kinks. |
 | `set_image_description` | Set the caption under a gallery image. |
-| `reorder_images` | Set the order of the gallery. |
+| `reorder_images` | Set the order of the gallery, inside each Gallery tab. |
+| `set_gallery_tabs` | Create, rename, reorder and delete Gallery tabs; no image is lost. |
+| `move_images_to_gallery_tab` | Move images on the profile into a Gallery tab. |
 | `add_image` | Put an image from the Pool onto the gallery. |
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
