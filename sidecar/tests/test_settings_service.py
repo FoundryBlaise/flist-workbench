@@ -127,9 +127,7 @@ async def test_a_model_changing_settings_tells_the_window(client: TestClient) ->
         async with mcp_client() as session:
             await call_tool(session, "update_settings", top_k=9999, ooc_threshold_chars=120)
 
-    collector = asyncio.create_task(collect())
-    await change()
-    received = [e for e in await collector if e["event"] == "settings-changed"]
+    received = [e for e in await collect(change()) if e["event"] == "settings-changed"]
 
     assert len(received) == 1, received
     assert received[0]["origin"] == "mcp:update_settings"
@@ -148,9 +146,7 @@ async def test_the_window_changing_settings_is_announced_as_its_own(
         client.put("/settings", json={"rag": {"hybrid_enabled": True}})
         client.put("/settings", json={})
 
-    collector = asyncio.create_task(collect())
-    await change()
-    received = [e for e in await collector if e["event"] == "settings-changed"]
+    received = [e for e in await collect(change()) if e["event"] == "settings-changed"]
 
     assert [(e["origin"], e["changed"]) for e in received] == [
         ("ui", {"rag.hybrid_enabled": True})

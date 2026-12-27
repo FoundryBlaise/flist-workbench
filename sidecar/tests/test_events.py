@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Awaitable
 from pathlib import Path
 
 import pytest
@@ -65,37 +66,31 @@ def workbench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     mapping_service.invalidate()
 
 
-async def collect(seconds: float = 0.4) -> list[dict]:
-    """Subscribe, let the caller's writes land, return what arrived."""
+async def collect(writes: Awaitable[None]) -> list[dict]:
+    """Subscribe, run `writes`, return the events that arrived.
+
+    It listens until the writes are done, however long they take: an
+    MCP call on a slow CI runner outlasts any fixed window."""
     from services import events
 
     received: list[dict] = []
 
     async with events.subscribe() as sub:
-        # Give the writes a moment; the bus hands off through the loop.
-        deadline = asyncio.get_running_loop().time() + seconds
-        while asyncio.get_running_loop().time() < deadline:
-            try:
-                received.append(
-                    await asyncio.wait_for(sub.queue.get(), timeout=0.05)
-                )
-            except asyncio.TimeoutError:
-                continue
-        # A synchronous write blocks this loop; on a slow runner it can
-        # outlast the window. Its events are already handed to the loop
-        # by then: let those hand-offs run, then take what is queued.
-        await asyncio.sleep(0)
+        await writes
+        # A write in a worker thread hands its events to this loop: let
+        # those hand-offs run, then take what is queued.
+        await asyncio.sleep(0.05)
         while not sub.queue.empty():
             received.append(sub.queue.get_nowait())
     return received
 
 
-async def test_an_event_that_lands_while_the_loop_is_busy_is_still_collected(
+async def test_an_event_of_a_slow_write_is_still_collected(
     workbench,
 ) -> None:
-    """The writes in these tests are synchronous calls on the test's own
-    loop. On a slow CI runner one outlasted collect()'s window: the
-    event was queued, but collect() gave up before reading it."""
+    """On a slow CI runner an MCP call took longer than the 0.4 s that
+    collect() used to listen for, and one synchronous write blocked the
+    loop past it: either way the event was missed."""
     import time
 
     from services import events
@@ -104,13 +99,11 @@ async def test_an_event_that_lands_while_the_loop_is_busy_is_still_collected(
     payload = workbench_payload("42")
 
     async def write() -> None:
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.6)
         put_workbench("42", payload)
-        time.sleep(0.5)  # the loop stays blocked past collect()'s window
+        time.sleep(0.5)  # the loop stays blocked
 
-    collector = asyncio.create_task(collect())
-    await write()
-    received = await collector
+    received = await collect(write())
     assert [e for e in received if e["event"] == "set-payload-changed"], received
 
 
@@ -129,9 +122,7 @@ async def test_a_payload_write_is_announced_with_its_etag(workbench) -> None:
         written.append(etag)
 
     written: list[str] = []
-    collector = asyncio.create_task(collect())
-    await write()
-    received = await collector
+    received = await collect(write())
 
     changes = [e for e in received if e["event"] == "set-payload-changed"]
     assert changes, received
@@ -148,9 +139,7 @@ async def test_a_ui_write_is_attributed_to_the_ui(workbench) -> None:
         await asyncio.sleep(0.05)
         put_workbench("42", payload)
 
-    collector = asyncio.create_task(collect())
-    await write()
-    received = await collector
+    received = await collect(write())
     changes = [e for e in received if e["event"] == "set-payload-changed"]
     assert changes[-1]["origin"] == "ui"
 
@@ -173,9 +162,7 @@ async def test_an_mcp_write_names_the_tool_that_made_it(workbench) -> None:
                 text="by the model",
             )
 
-    collector = asyncio.create_task(collect())
-    await write()
-    received = await collector
+    received = await collect(write())
 
     changes = [e for e in received if e["event"] == "set-payload-changed"]
     assert changes, received
@@ -205,9 +192,7 @@ async def test_a_repair_says_so_instead_of_becoming_a_phantom_conflict(
         await asyncio.sleep(0.05)
         archive_images.repair_gallery("42")
 
-    collector = asyncio.create_task(collect())
-    await repair()
-    received = await collector
+    received = await collect(repair())
 
     changes = [e for e in received if e["event"] == "set-payload-changed"]
     assert changes, received
@@ -235,9 +220,7 @@ async def test_label_writes_are_announced(workbench) -> None:
         finally:
             conn.close()
 
-    collector = asyncio.create_task(collect())
-    await write()
-    received = await collector
+    received = await collect(write())
     assert any(e["event"] == "labels-changed" for e in received)
 
 
