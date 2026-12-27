@@ -180,8 +180,17 @@ by accident, with either.
 exists only in the app; every editing tool works on it, and
 `load_character_into_workbench` copies its profile into another
 character's Workbench. It has no Live, no Pull and no Logs, so what needs
-one answers `no_live` or `local_character`. Renaming and deleting one is
-done in the app window.
+one answers `no_live` or `local_character`. `rename_local_character`
+renames one, `trash_local_character` deletes it into the Trash (with
+`confirm=true`) and `put_back_local_character` brings it back;
+`list_trash` without a character lists the deleted ones. An F-list
+character can be neither renamed nor deleted.
+
+**Going back** — `reset_workbench_to_live` throws away every edit and
+keeps a Backup of them first. `rename_backup` gives a Backup a name you
+will recognise, `put_back_backups` brings one back from the Trash. No
+tool deletes a Backup, and none empties the Trash: both stay yours, in
+the window.
 
 **Gallery tabs** — `list_images` shows them, `set_gallery_tabs` sets the
 whole list, `move_images_to_gallery_tab` sorts images into them. New tabs
@@ -398,6 +407,10 @@ window gets for the same situation:
 | `etag_mismatch` | the Workbench changed since it was read (`put_workbench_payload` with an old `if_match`); details carry the `current_etag` |
 | `confirm_required` | a destructive tool, or `set_description` or `edit_description` cutting the description below half its length; ask the user, then pass `confirm=true` |
 | `workbench_not_kept` | replacing the Workbench (a Restore, a Load, or `put_workbench_payload`) needs a Backup of it first, and that Backup could not be written, so nothing was replaced |
+| `backup_not_found` | no such Backup in the list, or none with that id in the character's Trash |
+| `not_local` | only a Local character can be renamed or deleted here; an F-list character is F-list's |
+| `name_taken` | another of the user's characters has that name |
+| `eicons_unavailable` | the eicon catalogue is still loading, or could not be downloaded |
 | `backup_too_old` | the Backup comes from before the app stored a loadable profile in it; it can only be downloaded |
 | `window_not_running` | `render_profile_image` needs the app window open |
 | `log_character_not_found` | no F-Chat Logs for that character — the error lists the ones that exist |
@@ -427,7 +440,7 @@ switch is off, which is the default: tools marked *Log text, opt-in*
 appear only once you turn it on. A test compares these tables with the
 server, so they cannot drift from it.
 
-### `/mcp`: 70 tools (66 while Log text is off)
+### `/mcp`: 77 tools (73 while Log text is off)
 
 | Tool | What it does |
 |---|---|
@@ -442,6 +455,7 @@ server, so they cannot drift from it.
 | `list_profile_fields` | Profile fields with their type, allowed options and current value. |
 | `list_kinks` | Kink choices by name, custom kinks included. |
 | `list_images` | The gallery, plus images in the Pool that are not on the profile. |
+| `search_eicons` | Find eicons by a piece of their name. |
 | `diff_workbench` | What an Upload would change: the Workbench against Live. |
 | `render_profile_image` | The profile drawn as a picture by the app's own preview; the window has to be open. |
 | `get_mapping_list` | F-list's catalogue of what a profile can hold: fields, options, kinks. |
@@ -466,12 +480,18 @@ server, so they cannot drift from it.
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
 | `trash_images` | Delete images: off the gallery, out of the Pool, into the Trash. |
-| `list_trash` | What the character's Trash holds: images, Backups, cleared Labels. |
+| `list_trash` | What the character's Trash holds: images, Backups, cleared Labels. Without a character, the deleted Local characters. |
 | `put_back_images` | Put images from the Trash back into the Pool. |
 | `create_backup` | Keep a Backup of the Workbench. |
 | `list_backups` | The character's Backups, newest first. |
+| `rename_backup` | Give a Backup a name, or take it away; the file keeps its own. |
+| `put_back_backups` | Put Backups from the Trash back into the Backup list. |
 | `load_backup_into_workbench` | Restore: load a Backup into the Workbench, keeping a Backup of what it held. Needs `confirm=true`. |
+| `reset_workbench_to_live` | Make the Workbench a fresh copy of Live, keeping a Backup of what it held. Needs `confirm=true`. |
 | `create_local_character` | Make a Local character, which exists only in the app: empty, or a copy of another character's Workbench. |
+| `rename_local_character` | Give a Local character another name. |
+| `trash_local_character` | Move a Local character to the Trash with everything it has. Needs `confirm=true`. |
+| `put_back_local_character` | Bring a Local character back from the Trash. |
 | `load_character_into_workbench` | Load another character's whole Workbench into this one, keeping a Backup of what it held. Needs `confirm=true`. |
 | `backup_all_characters` | Pull every character on the account and keep each Live as a Backup. A job. |
 | `export_upload_zip` | Save the Workbench as the ZIP the user uploads to F-list. |
@@ -502,7 +522,7 @@ server, so they cannot drift from it.
 | `get_job` | Progress and result of a job started with `wait=false`. |
 | `cancel_job` | Stop a running job; what it already wrote stays. |
 
-### `/mcp/character`: 51 tools
+### `/mcp/character`: 58 tools
 
 | Tool | What it does |
 |---|---|
@@ -517,6 +537,7 @@ server, so they cannot drift from it.
 | `list_profile_fields` | Profile fields with their type, allowed options and current value. |
 | `list_kinks` | Kink choices by name, custom kinks included. |
 | `list_images` | The gallery, plus images in the Pool that are not on the profile. |
+| `search_eicons` | Find eicons by a piece of their name. |
 | `diff_workbench` | What an Upload would change: the Workbench against Live. |
 | `render_profile_image` | The profile drawn as a picture by the app's own preview; the window has to be open. |
 | `get_mapping_list` | F-list's catalogue of what a profile can hold: fields, options, kinks. |
@@ -541,12 +562,18 @@ server, so they cannot drift from it.
 | `remove_image` | Take an image off the gallery; the file stays in the Pool. |
 | `import_images` | Copy image files from folders the user cleared into the Pool, optionally onto the gallery. |
 | `trash_images` | Delete images: off the gallery, out of the Pool, into the Trash. |
-| `list_trash` | What the character's Trash holds: images, Backups, cleared Labels. |
+| `list_trash` | What the character's Trash holds: images, Backups, cleared Labels. Without a character, the deleted Local characters. |
 | `put_back_images` | Put images from the Trash back into the Pool. |
 | `create_backup` | Keep a Backup of the Workbench. |
 | `list_backups` | The character's Backups, newest first. |
+| `rename_backup` | Give a Backup a name, or take it away; the file keeps its own. |
+| `put_back_backups` | Put Backups from the Trash back into the Backup list. |
 | `load_backup_into_workbench` | Restore: load a Backup into the Workbench, keeping a Backup of what it held. Needs `confirm=true`. |
+| `reset_workbench_to_live` | Make the Workbench a fresh copy of Live, keeping a Backup of what it held. Needs `confirm=true`. |
 | `create_local_character` | Make a Local character, which exists only in the app: empty, or a copy of another character's Workbench. |
+| `rename_local_character` | Give a Local character another name. |
+| `trash_local_character` | Move a Local character to the Trash with everything it has. Needs `confirm=true`. |
+| `put_back_local_character` | Bring a Local character back from the Trash. |
 | `load_character_into_workbench` | Load another character's whole Workbench into this one, keeping a Backup of what it held. Needs `confirm=true`. |
 | `backup_all_characters` | Pull every character on the account and keep each Live as a Backup. A job. |
 | `export_upload_zip` | Save the Workbench as the ZIP the user uploads to F-list. |

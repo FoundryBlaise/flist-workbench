@@ -229,6 +229,9 @@ export function TrashedLabels({
  *  can show them, because they are in none any more. */
 export function TrashedLocalCharacters() {
   const loadRoster = useStore((s) => s.flistLoadRoster)
+  // A model can trash one or put one back; the character list is
+  // read again then, and so is this.
+  const roster = useStore((s) => s.flistRoster)
   const [items, setItems] = useState<TrashedLocalCharacter[]>([])
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -241,7 +244,7 @@ export function TrashedLocalCharacters() {
   }, [])
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, roster])
   return (
     <>
       {error && <p className="settings-help">Couldn’t read the Trash: {error}</p>}

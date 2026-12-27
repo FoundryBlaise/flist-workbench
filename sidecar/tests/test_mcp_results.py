@@ -46,6 +46,7 @@ def scene(
     folder cleared for import, and stubbed embedding: enough for any
     tool to do its work for real."""
     import archive_images
+    import eicons
     from services import jobs
     from services import settings as settings_service
 
@@ -60,6 +61,7 @@ def scene(
     folder = tmp_path_factory.mktemp("elsewhere") / "Cleared"
     folder.mkdir()
     (folder / "new.png").write_bytes(_png(2))
+    monkeypatch.setattr(eicons, "_store", eicons.EiconStore())
     settings_service.update({"image_import_roots": [str(folder)]})
     yield tmp_path
     _wait_for_jobs()
@@ -372,6 +374,60 @@ async def _(session, _dir):  # noqa: ANN001, ANN202
     )
 
 
+@writes("rename_local_character")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    await _call(session, "create_local_character", name="Sketch")
+    return await _call(
+        session, "rename_local_character", character="Sketch", name="Draft"
+    )
+
+
+@writes("trash_local_character")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    await _call(session, "create_local_character", name="Sketch")
+    return await _call(
+        session, "trash_local_character", character="Sketch", confirm=True
+    )
+
+
+@writes("put_back_local_character")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    made = await _call(session, "create_local_character", name="Sketch")
+    await _call(session, "trash_local_character", character="Sketch", confirm=True)
+    return await _call(session, "put_back_local_character", id=made["id"])
+
+
+@writes("rename_backup")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    await open_workbench(session)
+    backup = (await _call(session, "create_backup", character=CHAR))["filename"]
+    return await _call(
+        session, "rename_backup", character=CHAR, backup=backup, name="Keep"
+    )
+
+
+@writes("put_back_backups")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    from services import backup_trash
+
+    await open_workbench(session)
+    backup = (await _call(session, "create_backup", character=CHAR))["filename"]
+    # Only the window deletes a Backup.
+    backup_trash.trash_backup("42", backup)
+    entry = backup_trash.list_backups("42")[0]["id"]
+    return await _call(
+        session, "put_back_backups", character=CHAR, backup_ids=[entry]
+    )
+
+
+@writes("reset_workbench_to_live")
+async def _(session, _dir):  # noqa: ANN001, ANN202
+    await open_workbench(session)
+    return await _call(
+        session, "reset_workbench_to_live", character=CHAR, confirm=True
+    )
+
+
 @writes("move_images_to_gallery_tab")
 async def _(session, _dir):  # noqa: ANN001, ANN202
     made = await _call(
@@ -650,6 +706,12 @@ def _a_full_trash(count: int) -> None:
     image_trash.trash_images("42", [str(9000 + n) for n in range(count)])
 
 
+def _many_eicons(count: int) -> None:
+    import eicons
+
+    eicons.store_snapshot().records = [f"wolf{n:04}" for n in range(count)]
+
+
 def _much_activity(count: int) -> None:
     import flist_activity
 
@@ -734,6 +796,12 @@ PAGED: dict[str, Paged] = {
         {"character": CHAR},
         lambda body: body["items"] + body["backups"] + body["labels"],
         cap=50,
+    ),
+    "search_eicons": Paged(
+        lambda _: _many_eicons(250),
+        {"query": "wolf"},
+        lambda body: body["eicons"],
+        cap=100,
     ),
     "read_log_messages": Paged(
         lambda data_dir: _many_hits(250, data_dir / "fchat"),

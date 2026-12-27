@@ -251,6 +251,10 @@ export type WorkbenchSlice = WorkbenchState & {
     characterId: string,
     change: { etag: string | null; origin: string }
   ) => void
+  /** Another writer made, renamed or trashed a character: read the
+   *  list again, and close a Local character that is gone from it,
+   *  whose Workbench there is nothing left to save into. */
+  flistNoteCharactersChanged: (characterId: string | null) => Promise<void>
   /** Answer the merge question: for each field asked about, keep mine
    *  or take theirs (a field left out keeps mine). The merge is then one
    *  commit, one undo entry, saved over the other writer's etag; unless
@@ -914,6 +918,18 @@ async function _requireTypedEditsSaved(get: () => State, characterId: string): P
   throw new Error(`Edits typed before this could not be saved: ${reason}`)
 }
 
+/** Close a character that is in the Trash now, and drop what the
+ *  window holds of its Workbench: a save would have nowhere to go. */
+function _forgetCharacter(get: () => State, set: WorkbenchSet, characterId: string): void {
+  _cancelFlush(characterId)
+  set((s) => {
+    const working = { ...s.flistWorking }
+    delete working[characterId]
+    return { flistWorking: working }
+  })
+  if (get().flistActiveCharacterId === characterId) get().selectCharacter(null)
+}
+
 async function _saveTypedEdits(get: () => State, characterId: string): Promise<boolean> {
   if (get().flistWorking[characterId]?.unsavedDirty) {
     _cancelFlush(characterId)
@@ -1476,6 +1492,15 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
     void _takeExternalChange(get, set, characterId, pending)
   },
 
+  async flistNoteCharactersChanged(characterId) {
+    await get().flistLoadRoster()
+    if (!characterId || !isLocalCharacter(characterId)) return
+    // A list that could not be read says nothing about who is gone.
+    if (get().flistRosterStatus !== 'ready') return
+    if (get().flistRoster.some((r) => r.id === characterId)) return
+    _forgetCharacter(get, set, characterId)
+  },
+
   flistAnswerMerge(characterId, choices) {
     const question = get().flistMergeQuestion[characterId]
     const slot = get().flistWorking[characterId]
@@ -1969,12 +1994,7 @@ export const createWorkbenchSlice: SliceCreator<WorkbenchSlice> = (set, get) => 
       // An edit still waiting for the autosave goes into the Trash too.
       await _requireTypedEditsSaved(get, characterId)
       await api.localCharacterTrash(characterId)
-      if (get().flistActiveCharacterId === characterId) get().selectCharacter(null)
-      set((s) => {
-        const working = { ...s.flistWorking }
-        delete working[characterId]
-        return { flistWorking: working }
-      })
+      _forgetCharacter(get, set, characterId)
       await get().flistLoadRoster()
     })
   },

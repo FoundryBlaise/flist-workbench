@@ -57,7 +57,9 @@ class EiconStore:
     def _rebuild_index(self) -> None:
         self._index = set(self.records)
 
-    def search(self, query: str, limit: int) -> list[str]:
+    def search(self, query: str, limit: int | None) -> list[str]:
+        """Names starting with `query`, then names holding it. Without
+        a `limit`, every one there is."""
         q = query.strip().lower()
         if not q:
             return self.records[:limit]
@@ -68,7 +70,7 @@ class EiconStore:
                 prefix.append(name)
             elif q in name:
                 contains.append(name)
-            if len(prefix) + len(contains) >= limit * 4:
+            if limit is not None and len(prefix) + len(contains) >= limit * 4:
                 break
         prefix.sort()
         contains.sort()
@@ -259,9 +261,14 @@ def search(query: str, limit: int = DEFAULT_LIMIT) -> dict:
     }
 
 
+def matches(query: str) -> list[str]:
+    """Every eicon name `query` finds, for a caller that pages."""
+    return _store.search(query, None)
+
+
 def store_snapshot() -> EiconStore:
     """Test/debug accessor — not exposed via HTTP."""
     return _store
 
 
-__all__ = ["start", "refresh", "search", "store_snapshot"]
+__all__ = ["start", "refresh", "search", "matches", "store_snapshot"]

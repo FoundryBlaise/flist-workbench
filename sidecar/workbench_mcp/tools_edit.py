@@ -990,20 +990,33 @@ def trash_images(character: str, image_ids: list[str]) -> dict[str, Any]:
 
 @tool(tags=TAG_CHARACTER, title="List the Trash", read_only=True)
 def list_trash(
-    character: str, limit: int = MAX_TRASH_ENTRIES, offset: int = 0
+    character: str | None = None, limit: int = MAX_TRASH_ENTRIES, offset: int = 0
 ) -> dict[str, Any]:
     """What the character's Trash holds, newest first, with when and by
-    whom (`ui` or `mcp`): `items` are deleted images, which
+    whom (`ui` or `mcp`). Without a `character`, `local_characters`
+    lists the deleted Local characters instead, which
+    put_back_local_character brings back by `id`.
+
+    In a character's Trash, `items` are deleted images, which
     `put_back_images` puts back into the Pool by `trash_id` (the image
     id, unless the Trash holds several files under one id because a Pull
-    replaced it); `backups` are deleted Backups and `labels` are cleared
+    replaced it); `backups` are deleted Backups, which
+    put_back_backups puts back by `id`; `labels` are cleared
     Labels (one entry per clear, with its conversation, or `partner` null
-    for every conversation, and how many Labels it holds), both of which
+    for every conversation, and how many Labels it holds), which
     the user puts back in the window. Emptying the Trash is the user's
     job, in the window. Pages run through the images first, then the
     Backups, then the Labels."""
     from services import backup_trash, image_trash, label_trash
 
+    if character is None:
+        deleted, paged = page(
+            local_characters.list_trash(),
+            offset=offset,
+            limit=limit,
+            cap=MAX_TRASH_ENTRIES,
+        )
+        return {"local_characters": deleted, "page": paged}
     target = resolve_character(character)
     kinds = {
         "items": image_trash.list_trash(target.id),

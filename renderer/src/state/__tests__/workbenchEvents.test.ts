@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useStore } from '../../state'
 import { installFakeApi, json, type FakeApi } from '../../test/fakeApi'
-import { livePayload } from '../../test/payloads'
+import { livePayload, workingSlot } from '../../test/payloads'
 import type { WorkbenchEvent } from '../../lib/eventStream'
 import { applyWorkbenchEvent } from '../workbenchEvents'
 
@@ -50,6 +50,45 @@ it('a character coming into the archive reloads the character list', async () =>
   expect(await rereads(event('characters-changed', 'extension'))).toEqual([
     'GET /flist/characters'
   ])
+})
+
+const LOCAL = 'local-0123456789ab'
+
+function openLocal(): void {
+  useStore.setState({
+    flistActiveCharacterId: LOCAL,
+    flistWorking: { [LOCAL]: { ...workingSlot(), unsavedDirty: true } }
+  } as never)
+}
+
+const trashed: WorkbenchEvent = {
+  event: 'characters-changed',
+  at: 1,
+  origin: 'mcp:trash_local_character',
+  character_id: LOCAL
+}
+
+it('a Local character a model trashed is closed, and nothing is saved into it', async () => {
+  openLocal()
+
+  applyWorkbenchEvent(trashed, useStore.getState())
+
+  await vi.waitFor(() => expect(useStore.getState().flistActiveCharacterId).toBeNull())
+  expect(useStore.getState().flistWorking[LOCAL]).toBeUndefined()
+  expect(fake.requests.filter((r) => r.method === 'PUT')).toEqual([])
+})
+
+it('a renamed Local character stays open, and so does one whose list could not be read', async () => {
+  openLocal()
+  const row = { name: 'Draft', id: LOCAL, is_local: true }
+  fake.on('GET /flist/characters', json({ characters: [row] }))
+  await rereads(trashed)
+  expect(useStore.getState().flistActiveCharacterId).toBe(LOCAL)
+
+  fake.on('GET /flist/characters', json({ code: 'x', message: 'no', details: {} }, 500))
+  await useStore.getState().flistNoteCharactersChanged(LOCAL)
+  expect(useStore.getState().flistActiveCharacterId).toBe(LOCAL)
+  expect(useStore.getState().flistWorking[LOCAL]).toBeDefined()
 })
 
 it('a Pull reloads Live, the Backups and the character list’s pull status', async () => {

@@ -14,6 +14,7 @@ from typing import Any
 
 import archive_backups
 import archive_images
+import eicons
 import gallery_tabs
 import archive_registry
 
@@ -25,6 +26,7 @@ from ._context import (
     page,
     resolve_character,
     resolve_workbench_or_live,
+    validation_failed,
 )
 from ._registry import NO_PUSH_NOTE, TAG_CHARACTER, TAG_CORE, tool
 
@@ -36,6 +38,9 @@ MAX_BACKUPS = 50
 #: Lower than the rest: a pool image is read from disk for its hash and
 #: size, and each row says a lot.
 MAX_IMAGES = 50
+MAX_EICONS = 100
+#: Names are short, but a common word finds thousands.
+DEFAULT_EICONS = 40
 
 
 @tool(tags=(TAG_CORE, TAG_CHARACTER), title="List characters", read_only=True)
@@ -485,6 +490,31 @@ _BBCODE_TAGS: list[dict[str, str]] = [
     {"tag": "[eicon]name[/eicon]", "does": "uploaded eicon image"},
     {"tag": "[user]Character Name[/user]", "does": "plain link to a profile"},
 ]
+
+
+@tool(tags=TAG_CHARACTER, title="Search eicons", read_only=True)
+def search_eicons(
+    query: str, limit: int = DEFAULT_EICONS, offset: int = 0
+) -> dict[str, Any]:
+    """Find eicons, F-list's small animated images, by a piece of their
+    name: names starting with `query` first, then names holding it.
+    Names are all there is to search, so try one short word at a time.
+    An eicon goes into a description as [eicon]name[/eicon].
+    """
+    if not query.strip():
+        raise validation_failed("query", "give a piece of an eicon's name")
+    catalogue = eicons.store_snapshot()
+    if not catalogue.records:
+        raise ToolError(
+            "eicons_unavailable",
+            "The eicon catalogue is still loading; try again in a moment."
+            if catalogue.status == "loading"
+            else "The eicon catalogue could not be downloaded.",
+        )
+    names, paged = page(
+        eicons.matches(query), offset=offset, limit=limit, cap=MAX_EICONS
+    )
+    return {"eicons": names, "page": paged}
 
 
 @tool(tags=TAG_CHARACTER, title="Compare the Workbench with Live", read_only=True)

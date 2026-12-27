@@ -21,6 +21,7 @@ export type WorkbenchEventTargets = {
   flistLoadCharacterImages: (characterId: string) => Promise<void>
   flistLoadBackups: (characterId: string) => Promise<void>
   flistLoadRoster: () => Promise<void>
+  flistNoteCharactersChanged: (characterId: string | null) => Promise<void>
   invalidateMessages: (char: string, partner: string) => void
   loadMessages: (char: string, partner: string, opts?: { force?: boolean }) => Promise<void>
   noteIndexChanged: () => void
@@ -64,7 +65,9 @@ export function applyWorkbenchEvent(event: WorkbenchEvent, store: WorkbenchEvent
       }
       break
     case 'characters-changed':
-      void store.flistLoadRoster()
+      // One may be gone: a model can move a Local character to the
+      // Trash while the window shows it.
+      void store.flistNoteCharactersChanged(id ?? null)
       break
     case 'index-changed':
       // An ingest started or ended, or the Index was wiped: views
