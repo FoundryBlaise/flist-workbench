@@ -122,6 +122,7 @@ WORKBENCH_TOOLS = {
     "diff_workbench",
     "load_backup_into_workbench",
     "load_character_into_workbench",
+    "reset_workbench_to_live",
 }
 
 

@@ -7,7 +7,8 @@ F-list's, and its folder is named by that id, so no Pull can want it.
 
 A deleted Local character waits as a whole folder in
 `characters/_trash/<id>/`. Only the window empties that: there is no
-copy of it on F-list. No MCP tool calls `trash` or `purge`.
+copy of it on F-list. A connected model may
+trash one and put it back; no MCP tool calls `purge`.
 """
 
 from __future__ import annotations

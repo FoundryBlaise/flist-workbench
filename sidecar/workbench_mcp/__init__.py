@@ -184,6 +184,7 @@ def build_mcp_servers() -> dict[str, FastMCP]:
         tools_classify,
         tools_edit,
         tools_foreign,
+        tools_keep,
         tools_logs,
         tools_ops,
         tools_rag,

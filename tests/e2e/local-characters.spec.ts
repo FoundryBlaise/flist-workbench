@@ -1,3 +1,5 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { menuAction, seedCharacter, withApp } from './launch'
 
@@ -51,6 +53,36 @@ test('a Local character is made, loaded into, deleted and put back', async () =>
       await trash.scrollIntoViewIfNeeded()
       await trash.getByRole('button', { name: 'Put back' }).click()
       await expect(trash).toContainText('Sketch is back in the character list.')
+    },
+    { dataDir }
+  )
+})
+
+test('the character list opens at the character on screen', async () => {
+  const dataDir = await seedCharacter(ID, NAME, BEFORE)
+  // Enough Local characters that the list has to scroll.
+  const file = join(dataDir, 'characters', '_registry.json')
+  const registry = JSON.parse(await readFile(file, 'utf-8'))
+  for (let n = 10; n < 50; n++) {
+    const id = `local-${String(n).padStart(12, '0')}`
+    registry[id] = { name: `Sketch ${n}`, folder: id }
+    await mkdir(join(dataDir, 'characters', id))
+  }
+  await writeFile(file, JSON.stringify(registry))
+  await withApp(
+    async ({ window }) => {
+      await openPicker(window)
+      await window.getByTestId('char-picker-new-local').click()
+      const create = window.getByTestId('new-local-character')
+      await create.getByLabel('Name').fill('Zz Last')
+      await create.getByRole('button', { name: 'Create' }).click()
+      await expect(create).toBeHidden()
+
+      await openPicker(window)
+      const active = window.locator('.char-picker-row-active')
+      await expect(active).toContainText('Zz Last')
+      await expect(active).toBeInViewport()
+      await expect(window.locator('.char-picker-row', { hasText: 'Sketch 10' })).not.toBeInViewport()
     },
     { dataDir }
   )

@@ -152,6 +152,7 @@ export function UnifiedCharacterPicker() {
   const [query, setQuery] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const backupCharacter = useStore((s) => s.flistBackupCharacter)
   const refreshAllAccount = useStore((s) => s.flistRefreshAllAccount)
   const sweepStatus = useStore((s) => s.flistAccountSweepStatus)
@@ -279,7 +280,15 @@ export function UnifiedCharacterPicker() {
   useEffect(() => {
     if (open) {
       setQuery('')
-      requestAnimationFrame(() => searchRef.current?.focus())
+      requestAnimationFrame(() => {
+        searchRef.current?.focus()
+        // The list opens at the character on screen, not at its top.
+        const list = listRef.current
+        const row = list?.querySelector('.char-picker-row-active')
+        if (!list || !row) return
+        const [box, at] = [list.getBoundingClientRect(), row.getBoundingClientRect()]
+        list.scrollTop += at.top - box.top - (box.height - at.height) / 2
+      })
     }
   }, [open])
 
@@ -435,7 +444,7 @@ export function UnifiedCharacterPicker() {
           {roster.length === 0 && rosterStatus !== 'loading' && (
             <div className="char-picker-empty-result">No characters yet.</div>
           )}
-          <div className="char-picker-scroll">
+          <div className="char-picker-scroll" ref={listRef}>
           {accountEntries.length > 0 && (
             <>
               <div className="char-picker-section-h char-picker-section-h-row">
